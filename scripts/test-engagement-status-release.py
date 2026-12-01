@@ -136,6 +136,30 @@ class StatusReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 require_caller_pins(consumer, "account-api", pins[:1])
 
+    def test_retired_dapr_preflight_admits_only_a_fully_absent_new_booking_binding(self):
+        app = build_transition(fixture(), "enable", VERSION, "status-enable")
+        cfg = app["properties"]["configuration"]
+        cfg["ingress"]["fqdn"] = HOST
+        env = container(app)["env"]
+        with patch.dict(os.environ, {var: VERSION for _, _, var in (*WRITE_SCOPES, BOOKING_WRITE_SCOPE)}):
+            for name, secret, _ in WRITE_SCOPES:
+                env.append({"name": name, "secretRef": secret})
+                cfg["secrets"].append({"name": secret, "identity": IDENTITY,
+                                       "keyVaultUrl": VAULT_SECRETS_URI + secret + "/" + VERSION})
+            require_private_transport(app, allow_new_booking=True)
+            with self.assertRaisesRegex(ValueError, "private write binding"):
+                require_private_transport(app)
+            name, secret, _ = BOOKING_WRITE_SCOPE
+            cfg["secrets"].append({"name": secret, "identity": IDENTITY,
+                                   "keyVaultUrl": VAULT_SECRETS_URI + secret + "/" + VERSION})
+            with self.assertRaisesRegex(ValueError, "private write binding"):
+                require_private_transport(app, allow_new_booking=True)
+            env.append({"name": name, "secretRef": secret})
+            require_private_transport(app)
+            env.remove({"name": WRITE_SCOPES[0][0], "secretRef": WRITE_SCOPES[0][1]})
+            with self.assertRaisesRegex(ValueError, "private write binding"):
+                require_private_transport(app, allow_new_booking=True)
+
     def test_retire_checks_exact_replica_drain(self):
         app = build_transition(fixture(), "enable", VERSION, "status-enable")
         app["properties"].update(latestRevisionName=REVISION, latestReadyRevisionName=REVISION)

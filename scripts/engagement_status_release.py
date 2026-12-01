@@ -137,7 +137,7 @@ def binding(app):
     return bool(env), version
 
 
-def write_binding(app, status_enabled, *, deployed=False):
+def write_binding(app, status_enabled, *, deployed=False, allow_new_booking=False):
     env = container(app).get("env", [])
     secrets = app["properties"]["configuration"].get("secrets", [])
     for env_name, secret_name, version_var in (*WRITE_SCOPES, BOOKING_WRITE_SCOPE):
@@ -146,6 +146,9 @@ def write_binding(app, status_enabled, *, deployed=False):
             raise ValueError("private writes require the active HTTPS listener and a pinned secret version")
         entries = [entry for entry in env if entry["name"] == env_name]
         bindings = [entry for entry in secrets if entry["name"] == secret_name]
+        if allow_new_booking and env_name == BOOKING_WRITE_SCOPE[0] and not entries and not bindings:
+            # A release may install this optional binding for the first time.
+            continue
         if entries or bindings or (deployed and requested):
             expected = {"name": secret_name, "identity": identity(app),
                         "keyVaultUrl": VAULT_SECRETS_URI + secret_name + "/" + requested}
@@ -155,9 +158,9 @@ def write_binding(app, status_enabled, *, deployed=False):
                 raise ValueError("unexpected Notification private write binding")
 
 
-def require_private_transport(app):
+def require_private_transport(app, *, allow_new_booking=False):
     enabled, status_version = binding(app)
-    write_binding(app, enabled, deployed=True)
+    write_binding(app, enabled, deployed=True, allow_new_booking=allow_new_booking)
     if (not enabled or app["properties"]["configuration"]["ingress"].get("fqdn") != HOST
             or any(not os.environ.get(var) for _, _, var in WRITE_SCOPES)):
         raise ValueError("retirement requires every scoped HTTPS binding")
@@ -584,7 +587,7 @@ def main():
         if api_dapr:
             write_binding(live, enabled, deployed=deployed)
         else:
-            require_private_transport(live)
+            require_private_transport(live, allow_new_booking=not deployed)
         if deployed:
             return
         with open(os.environ["GITHUB_ENV"], "a") as output:
