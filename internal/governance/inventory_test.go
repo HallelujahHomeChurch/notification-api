@@ -121,6 +121,7 @@ func TestDataGovernanceManifest(t *testing.T) {
 		"payload_ciphertext.fields.confirmUrl",
 		"payload_ciphertext.fields.provider",
 		"payload_ciphertext.fields.code",
+		"payload_ciphertext.fields.decision",
 		"payload_ciphertext.fields.subject",
 		"payload_ciphertext.fields.body",
 		"payload_ciphertext.fields.actionUrl",

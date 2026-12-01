@@ -38,6 +38,8 @@ type Definition struct {
 }
 
 var definitions = map[string]map[int]Definition{
+	bookingCode:                       {1: bookingTemplate(bookingCode, "code", 10*time.Minute)},
+	bookingDecision:                   {1: bookingTemplate(bookingDecision, "decision", 24*time.Hour)},
 	"account.email-correction-verify": {1: {ID: "account.email-correction-verify", Version: 1, Channel: "email", DeliveryClass: DeliveryClassTransactional, AllowedCallers: set("account-api"), RequiredFields: set("verifyUrl"), AllowedFields: set("verifyUrl"), SupportedLocale: set("zh-Hant", "zh-Hans", "en", "ja", "ko"), TTL: 30 * time.Minute}},
 
 	"account.email-correction-security-notice": {1: {ID: "account.email-correction-security-notice", Version: 1, Channel: "email", DeliveryClass: DeliveryClassTransactional, AllowedCallers: set("account-api"), RequiredFields: set("actionUrl"), AllowedFields: set("actionUrl"), SupportedLocale: set("zh-Hant", "zh-Hans", "en", "ja", "ko"), TTL: 24 * time.Hour}},
@@ -265,6 +267,7 @@ var definitions = map[string]map[int]Definition{
 }
 
 var currentVersions = map[string]int{
+	bookingCode: 1, bookingDecision: 1,
 	"account.email-correction-verify":          1,
 	"account.email-correction-security-notice": 1,
 	"account.email-correction-admin-review":    1,
@@ -317,6 +320,11 @@ func Validate(definition Definition, caller string, request contracts.SendReques
 	if !canonical.AllowedCallers[caller] {
 		return nil, fmt.Errorf("%w: %s", ErrForbiddenCaller, caller)
 	}
+	if canonical.ID == bookingCode || canonical.ID == bookingDecision {
+		if request.Resource.Type != "resource_booking" || !canonicalNonzeroUUID(request.Resource.ID) || request.ExpiresAt == nil || request.ExpiresAt.IsZero() {
+			return nil, fmt.Errorf("%w: booking reference and expiry required", ErrInvalidPayload)
+		}
+	}
 	if strings.HasPrefix(canonical.ID, "account.email-correction-") {
 		if !canonicalNonzeroUUID(request.SubjectAccountID) || request.Resource.Type != "email_correction" || !canonicalNonzeroUUID(request.Resource.ID) {
 			return nil, fmt.Errorf("%w: email correction requires applicant subject and request UUID", ErrInvalidPayload)
@@ -359,6 +367,13 @@ func validatePayload(definition Definition, payload map[string]string) (map[stri
 		if key == "provider" {
 			if value != "google" && value != "line" && value != "microsoft" {
 				return nil, fmt.Errorf("%w: unsupported provider", ErrInvalidPayload)
+			}
+			validated[key] = value
+			continue
+		}
+		if key == "decision" {
+			if _, ok := bookingDecisions[value]; !ok {
+				return nil, fmt.Errorf("%w: unknown booking decision", ErrInvalidPayload)
 			}
 			validated[key] = value
 			continue

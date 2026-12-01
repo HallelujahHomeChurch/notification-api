@@ -360,11 +360,42 @@ After the transaction commits:
 5. Confirm the new delivery reaches one terminal state.
 6. If any step is ambiguous, pause again; never create another replay blindly.
 
+## Booking verification and review emails
+
+Enable the private HTTPS listener before enabling the Operations sender. In the reviewed
+credential-provisioning change, use `infra/booking-send-secret-access.bicep` for the
+dedicated `notification-operations-send-token` secret. Its only readers are the
+Notification API and Operations runtime managed identities. Use an independently
+generated 32-byte hex value and pin the same version in both services. The
+Notification release variable is `NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION`.
+An empty pin keeps booking admission disabled. The worker and migration job do
+not need this credential.
+
+Admission requires an email address, an opaque challenge or reservation UUID,
+a stable `Idempotency-Key`, and the original `expiresAt`. For
+`operations.booking-code`, send only the six-digit `code` payload. For
+`operations.booking-decision`, send only a `decision` of `approved`, `rejected`,
+`change_approved` or `change_rejected`. The recipient address and template
+fields use existing envelope encryption and terminal retention. Keep codes,
+recipients and linkable identifiers out of diagnostics. The template uses a
+fixed first-party reservation lookup link. The verified guest re-enters their
+email there. An optional test worker setting, `NOTIFICATION_BOOKING_TEST_PORTAL=true`,
+selects the test domain.
+
+Before activation, exercise both templates through an isolated provider. Retry
+the same committed event and verify its receipt/message ID remains stable. Provider
+acceptance may be ambiguous with SMTP; follow existing reconciliation procedures.
+For rollback, stop Operations dispatch first, preserve the original deadlines
+and queued deliveries, then remove the Notification credential binding via the
+release workflow. Restore the last approved versions before resuming dispatch.
+
 ## Message expiry and retention
 
 Authentication messages expire before outbox publish and again before provider
 delivery:
 
+- booking code: 10 minutes, capped by the challenge deadline;
+- booking review decision: 24 hours, capped by the original outbox deadline;
 - email verification: 24 hours;
 - password reset: 1 hour;
 - OAuth account-link confirmation: 15 minutes;

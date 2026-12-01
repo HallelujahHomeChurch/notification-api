@@ -239,9 +239,9 @@ func buildAPI(ctx context.Context, cfg config.Config) (apiComponents, error) {
 	dispatcher := outbox.NewWithEmailPaused(db, publisher, cfg.EmailPaused)
 	retentionWorker := retention.New(db)
 	var private process
-	if cfg.EngagementStatusToken != "" || cfg.AccountPrivateToken != "" || cfg.EngagementSendToken != "" {
+	if cfg.EngagementStatusToken != "" || cfg.AccountPrivateToken != "" || cfg.EngagementSendToken != "" || cfg.OperationsSendToken != "" {
 		privateHandler := httpapi.NewPrivateHandler(notificationService, cleanup, httpapi.PrivateCredentials{
-			Account: cfg.AccountPrivateToken, EngagementSend: cfg.EngagementSendToken, EngagementStatus: cfg.EngagementStatusToken,
+			OperationsSend: cfg.OperationsSendToken, Account: cfg.AccountPrivateToken, EngagementSend: cfg.EngagementSendToken, EngagementStatus: cfg.EngagementStatusToken,
 		})
 		private = httpProcess(strconv.Itoa(config.EngagementStatusPort), privateHandler, cfg.ShutdownTimeout)
 	}
@@ -341,7 +341,7 @@ func buildWorker(ctx context.Context, cfg config.Config) (workerComponents, erro
 	if emailProvider != nil {
 		deliveryProviders["email"] = emailProvider
 	}
-	deliveryWorker := worker.NewWithProviders(db, deliveryProviders, cfg.EncryptionKeys).WithEmailLimits(db, worker.EmailLimits{
+	deliveryWorker := worker.NewWithProviders(db, deliveryProviders, cfg.EncryptionKeys).WithBookingTestPortal(cfg.BookingTestPortal).WithEmailLimits(db, worker.EmailLimits{
 		PerMinute: cfg.SMTPEmailsPerMinute, PerHour: cfg.SMTPEmailsPerHour,
 		ReserveMinute: cfg.SMTPReservePerMinute, ReserveHour: cfg.SMTPReservePerHour,
 		GraphDailyBudget: cfg.GraphDailyBudget, GraphDailyReserve: cfg.GraphDailyReserve,

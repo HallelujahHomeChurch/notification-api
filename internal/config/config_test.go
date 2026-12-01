@@ -708,17 +708,20 @@ func TestPrivateAPICredentialsAreOptionalAndDistinct(t *testing.T) {
 	account := strings.Repeat("a", 64)
 	send := strings.Repeat("b", 64)
 	status := strings.Repeat("c", 64)
+	t.Setenv("NOTIFICATION_OPERATIONS_SEND_TOKEN", strings.Repeat("d", 64))
 	t.Setenv("NOTIFICATION_ACCOUNT_PRIVATE_TOKEN", account)
 	t.Setenv("NOTIFICATION_ENGAGEMENT_SEND_TOKEN", send)
 	t.Setenv("NOTIFICATION_ENGAGEMENT_STATUS_TOKEN", status)
 	cfg, err := Load()
-	if err != nil || cfg.AccountPrivateToken != account || cfg.EngagementSendToken != send {
+	if err != nil || cfg.AccountPrivateToken != account || cfg.EngagementSendToken != send || cfg.OperationsSendToken != strings.Repeat("d", 64) {
 		t.Fatal("private write credentials did not load")
 	}
 	if err := cfg.Validate("api"); err != nil {
 		t.Fatal(err)
 	}
 	for _, edit := range []func(*Config){
+		func(c *Config) { c.OperationsSendToken = account },
+		func(c *Config) { c.OperationsSendToken = "invalid" },
 		func(c *Config) { c.AccountPrivateToken = strings.ToUpper(send) },
 		func(c *Config) { c.AccountPrivateToken = status },
 		func(c *Config) { c.EngagementSendToken = status },

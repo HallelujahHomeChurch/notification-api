@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from engagement_status_release import DAPR_CONFIG, HOST, INGRESS, PROBE, SECRET, VAULT_SECRETS_URI, WRITE_SCOPES, build_transition, binding, require_preview, require_private_transport, require_caller_pins, require_serving, resolve_release_source, retire_dapr, write_binding
+from engagement_status_release import BOOKING_WRITE_SCOPE, container, DAPR_CONFIG, HOST, INGRESS, PROBE, SECRET, VAULT_SECRETS_URI, WRITE_SCOPES, build_transition, binding, require_preview, require_private_transport, require_caller_pins, require_serving, resolve_release_source, retire_dapr, write_binding
 
 
 APP_ID = "/subscriptions/sub/resourceGroups/alive/providers/Microsoft.App/containerApps/notification-api"
@@ -100,6 +100,19 @@ class StatusReleaseTests(unittest.TestCase):
         secrets[0]["value"] = None
         with self.assertRaises(ValueError):
             binding(app)
+
+    def test_booking_send_is_optional_and_pinned_to_its_own_version(self):
+        app = build_transition(fixture(), "enable", VERSION, "status-enable")
+        env_name, secret_name, version_var = BOOKING_WRITE_SCOPE
+        write_binding(app, True, deployed=True)
+        with patch.dict(os.environ, {version_var: VERSION}):
+            with self.assertRaisesRegex(ValueError, "private write binding"):
+                write_binding(app, True, deployed=True)
+            container(app)["env"].append({"name":env_name,"secretRef":secret_name})
+            app["properties"]["configuration"]["secrets"].append({"name":secret_name, "identity":IDENTITY, "keyVaultUrl":VAULT_SECRETS_URI+secret_name+"/"+VERSION})
+            write_binding(app, True, deployed=True)
+            with self.assertRaisesRegex(ValueError, "active HTTPS listener"):
+                write_binding(app, False, deployed=True)
 
     def test_retire_requires_every_private_scope_and_matching_consumer_pins(self):
         app = build_transition(fixture(), "enable", VERSION, "status-enable")

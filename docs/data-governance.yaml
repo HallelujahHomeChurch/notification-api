@@ -22,7 +22,8 @@ datasets:
       - {"name":"payload_ciphertext.fields.resetUrl","purpose":"Carry the Account password-reset URL.","necessity":"optional","data_classes":["security","content"]}
       - {"name":"payload_ciphertext.fields.confirmUrl","purpose":"Carry the OAuth link-confirmation URL.","necessity":"optional","data_classes":["security","content"]}
       - {"name":"payload_ciphertext.fields.provider","purpose":"Identify the OAuth provider used by link confirmation or onboarding.","necessity":"optional","data_classes":["activity"]}
-      - {"name":"payload_ciphertext.fields.code","purpose":"Carry the OAuth onboarding one-time code.","necessity":"optional","data_classes":["security"]}
+      - {"name":"payload_ciphertext.fields.decision","purpose":"Render the reservation or reschedule outcome.","necessity":"optional","data_classes":["activity"]}
+      - {"name":"payload_ciphertext.fields.code","purpose":"Carry the one-time code for Account OAuth onboarding or Operations booking verification.","necessity":"optional","data_classes":["security"]}
       - {"name":"payload_ciphertext.fields.subject","purpose":"Carry caller-supplied newsletter subject content.","necessity":"optional","data_classes":["content"]}
       - {"name":"payload_ciphertext.fields.body","purpose":"Carry caller-supplied newsletter or Web Push body content.","necessity":"optional","data_classes":["content"]}
       - {"name":"payload_ciphertext.fields.actionUrl","purpose":"Carry a newsletter or Web Push action URL, or the fixed Account security/login landing URL for email-correction notices.","necessity":"optional","data_classes":["content"]}

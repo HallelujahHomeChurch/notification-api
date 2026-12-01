@@ -74,6 +74,7 @@ type fencedClaimer interface {
 }
 
 type Worker struct {
+	emailRenderer   templates.EmailRenderer
 	emailPaused     bool
 	graphProvider   providers.Provider
 	email           *emailPolicy
@@ -86,6 +87,11 @@ type Worker struct {
 	eligibility     interface {
 		Check(context.Context, contracts.EligibilityRef) (bool, error)
 	}
+}
+
+func (w *Worker) WithBookingTestPortal(enabled bool) *Worker {
+	w.emailRenderer.BookingTestPortal = enabled
+	return w
 }
 
 func (w *Worker) WithGraphEmailProvider(provider providers.Provider) *Worker {
@@ -497,7 +503,7 @@ func (w *Worker) render(claimed claim) (providers.DeliveryPayload, error) {
 	}
 	switch claimed.Channel {
 	case "email":
-		email, err := templates.RenderEmail(definition, envelope.Locale, string(target), envelope.Fields)
+		email, err := w.emailRenderer.Render(definition, envelope.Locale, string(target), envelope.Fields)
 		if err != nil {
 			return providers.DeliveryPayload{}, err
 		}

@@ -50,6 +50,12 @@ func RenderWebPush(definition Definition, locale, target string, payload map[str
 }
 
 func RenderEmail(definition Definition, locale, to string, payload map[string]string) (Email, error) {
+	return EmailRenderer{}.Render(definition, locale, to, payload)
+}
+
+type EmailRenderer struct{ BookingTestPortal bool }
+
+func (r EmailRenderer) Render(definition Definition, locale, to string, payload map[string]string) (Email, error) {
 	canonical, err := ResolveVersion(definition.ID, definition.Version, definition.Channel)
 	if err != nil {
 		return Email{}, err
@@ -63,6 +69,8 @@ func RenderEmail(definition Definition, locale, to string, payload map[string]st
 	}
 
 	switch {
+	case canonical.ID == bookingCode || canonical.ID == bookingDecision:
+		return renderBooking(canonical.ID, locale, to, validated, r.BookingTestPortal), nil
 	case strings.HasPrefix(canonical.ID, "account.email-correction-"):
 		return renderEmailCorrection(canonical.ID, locale, to, validated), nil
 	case canonical.ID == "account.verify-email" && canonical.Version == 1:

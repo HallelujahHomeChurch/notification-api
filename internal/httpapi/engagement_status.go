@@ -18,7 +18,7 @@ const (
 )
 
 type PrivateCredentials struct {
-	Account, EngagementSend, EngagementStatus string
+	Account, EngagementSend, EngagementStatus, OperationsSend string
 }
 
 func NewPrivateHandler(service notificationService, cleanup cleanupService, credentials PrivateCredentials) http.Handler {
@@ -33,7 +33,7 @@ func NewPrivateHandler(service notificationService, cleanup cleanupService, cred
 		var handle http.HandlerFunc
 		switch r.URL.Path {
 		case "/priv/notifications/send":
-			if writesEnabled {
+			if writesEnabled || credentials.OperationsSend != "" {
 				method, handle = http.MethodPost, h.send
 			}
 		case "/priv/account-cleanup":
@@ -77,6 +77,7 @@ func (c PrivateCredentials) caller(r *http.Request) string {
 		header, secret, caller string
 		allowed                bool
 	}{
+		{"X-HHC-Notification-Operations-Token", c.OperationsSend, "operations-api", r.URL.Path == "/priv/notifications/send" && r.Method == http.MethodPost},
 		{accountPrivateTokenHeader, c.Account, "account-api", r.Method == http.MethodPost},
 		{engagementSendTokenHeader, c.EngagementSend, "engagement-api", r.URL.Path == "/priv/notifications/send"},
 		{engagementStatusTokenHeader, c.EngagementStatus, "engagement-api", r.Method == http.MethodGet},
