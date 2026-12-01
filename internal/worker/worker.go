@@ -35,6 +35,7 @@ const (
 var ErrLeaseLost = errors.New("delivery lease lost")
 
 type claim struct {
+	UnattributedBooking    bool
 	DeliveryID             string
 	GraphMailboxID         string
 	Provider               string
@@ -209,6 +210,16 @@ func (w *Worker) processClaim(ctx context.Context, message queue.BrokerMessage, 
 		}
 	}()
 
+	// Older prelaunch booking envelopes did not distinguish anonymous visitors
+	// from accounts. Only a matching, attributed Operations replay can release
+	// one for delivery; ordinary expiry still applies while it is held.
+	if claimed.UnattributedBooking {
+		if err := w.repository.markRetry(ctx, claimed, "booking_attribution_required", time.Minute, w.newID()); err != nil {
+			return err
+		}
+		leaseHeld = false
+		return message.Complete(ctx)
+	}
 	if claimed.Channel == "email" && w.email != nil {
 		if err := w.email.observe(ctx, claimed); err != nil {
 			return err

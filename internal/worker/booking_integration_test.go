@@ -20,6 +20,7 @@ import (
 	"github.com/HallelujahHomeChurch/notification-api/internal/httpapi"
 	"github.com/HallelujahHomeChurch/notification-api/internal/outbox"
 	"github.com/HallelujahHomeChurch/notification-api/internal/providers"
+	"github.com/HallelujahHomeChurch/notification-api/internal/retention"
 	"github.com/google/uuid"
 )
 
@@ -211,6 +212,12 @@ func TestBookingLegacyReceiptAdoptsCurrentSubjectOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		delivery, _ := correctionDelivery(t, db, old.MessageID)
+		provider := &bookingTestProvider{}
+		worker := New(db, provider, bytes.Repeat([]byte{1}, 32))
+		if err = worker.Process(ctx, &fakeMessage{id: delivery}); err != nil || len(provider.mail) != 0 {
+			t.Fatal("unattributed booking reached provider", err)
+		}
 		if visitor {
 			req.Resource.Type = "visitor_resource_booking"
 		} else {
@@ -222,6 +229,12 @@ func TestBookingLegacyReceiptAdoptsCurrentSubjectOnce(t *testing.T) {
 				t.Fatal(res, err)
 			}
 		}
+		if _, err = db.Exec("UPDATE notification_deliveries SET next_attempt_at=clock_timestamp() WHERE id=$1", delivery); err != nil {
+			t.Fatal(err)
+		}
+		if err = worker.Process(ctx, &fakeMessage{id: delivery}); err != nil || len(provider.mail) != 1 {
+			t.Fatal("attributed receipt did not recover", err)
+		}
 		var isVisitor, hasSubject bool
 		if err = db.QueryRow("SELECT resource_type='visitor_resource_booking',subject_hash IS NOT NULL FROM notification_messages WHERE id=$1", old.MessageID).Scan(&isVisitor, &hasSubject); err != nil || isVisitor != visitor || hasSubject == visitor {
 			t.Fatal("legacy receipt lost attribution", err)
@@ -231,5 +244,40 @@ func TestBookingLegacyReceiptAdoptsCurrentSubjectOnce(t *testing.T) {
 		if _, err = svc.Send(ctx, "operations-api", key, req); !errors.Is(err, service.ErrIdempotencyConflict) {
 			t.Fatal("reassigned existing delivery", err)
 		}
+	}
+}
+
+func TestLegacyBookingWithChangedMailboxStaysPrivateThroughErasure(t *testing.T) {
+	db := workerTestDatabase(t)
+	ctx := t.Context()
+	keys := bytes.Repeat([]byte{2}, 32)
+	data := bytes.Repeat([]byte{1}, 32)
+	previous := service.New(preAttributionBookingStore{store.New(db, keys)}, service.Config{DataEncryptionKey: data, HashKey: keys})
+	expiry := time.Now().UTC().Add(time.Minute)
+	old, err := previous.Send(ctx, "operations-api", uuid.NewString(), contracts.SendRequest{TemplateID: "operations.booking-decision", Channel: "email", Locale: "zh-Hant", Resource: contracts.Resource{Type: "resource_booking", ID: uuid.NewString()}, Target: contracts.Target{Type: "email", Address: "old@example.test"}, Payload: map[string]string{"decision": "approved"}, ExpiresAt: &expiry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup := accountcleanup.New(db, map[string][]byte{"legacy-v1": keys})
+	dsr := accountcleanup.AccountCleanupRequest{UserID: uuid.NewString(), Email: "changed@example.test", IdempotencyKey: uuid.NewString()}
+	result, err := cleanup.CleanupAccount(ctx, dsr)
+	if err != nil || result.Status != "pending" || result.RemainingCount != 1 {
+		t.Fatal(result, err)
+	}
+	id, _ := correctionDelivery(t, db, old.MessageID)
+	p := &bookingTestProvider{}
+	if err = New(db, p, data).Process(ctx, &fakeMessage{id: id}); err != nil || len(p.mail) != 0 {
+		t.Fatal("delivery with unknown account reached provider", err)
+	}
+	if _, err = db.Exec("UPDATE notification_messages SET expires_at=clock_timestamp() WHERE id=$1", old.MessageID); err != nil {
+		t.Fatal(err)
+	}
+	sweep, err := retention.New(db).RunOnce(ctx)
+	if err != nil || sweep.MessagesDeleted != 1 {
+		t.Fatal(sweep, err)
+	}
+	result, err = cleanup.CleanupAccount(ctx, dsr)
+	if err != nil || result.Status != "completed" || result.RemainingCount != 0 {
+		t.Fatal(result, err)
 	}
 }

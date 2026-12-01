@@ -91,6 +91,15 @@ func (s *Service) eraseIdempotent(ctx context.Context, userID, email, idempotenc
 			if err := json.Unmarshal(stored, &result); err != nil {
 				return AccountCleanupResult{}, err
 			}
+			var unresolved int64
+			if err := tx.QueryRowContext(ctx, unattributedBookingCount).Scan(&unresolved); err != nil {
+				return AccountCleanupResult{}, err
+			}
+			if unresolved > 0 {
+				result.Status = "pending"
+				result.RemainingCount = unresolved
+				result.ReasonCodes = append(result.ReasonCodes, "legacy_booking_attribution_unresolved")
+			}
 			return result, tx.Commit()
 		}
 	}
@@ -124,14 +133,22 @@ func (s *Service) eraseIdempotent(ctx context.Context, userID, email, idempotenc
 	if err := tx.QueryRowContext(ctx, postconditionQuery, subjectKeyIDs, subjectHashes, emailKeyIDs, emailHashes).Scan(&remaining); err != nil {
 		return AccountCleanupResult{}, err
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM notification_messages WHERE (caller_app_id IN ('account-api','engagement-api') OR (caller_app_id='operations-api' AND resource_type='resource_booking')) AND subject_hash IS NULL AND target_hash<>repeat('0',64)`).Scan(&unattributedLegacy); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM notification_messages WHERE caller_app_id IN ('account-api','engagement-api') AND subject_hash IS NULL AND target_hash<>repeat('0',64)`).Scan(&unattributedLegacy); err != nil {
 		return AccountCleanupResult{}, err
 	}
+	var unresolvedBookings int64
+	if err := tx.QueryRowContext(ctx, unattributedBookingCount).Scan(&unresolvedBookings); err != nil {
+		return AccountCleanupResult{}, err
+	}
+	remaining += unresolvedBookings
 	status := "completed"
 	if remaining != 0 {
 		status = "pending"
 	}
 	reasons := []string{}
+	if unresolvedBookings > 0 {
+		reasons = append(reasons, "legacy_booking_attribution_unresolved")
+	}
 	if unattributedLegacy != 0 {
 		reasons = append(reasons, "legacy_unattributed_notifications")
 	}
@@ -147,6 +164,12 @@ func (s *Service) eraseIdempotent(ctx context.Context, userID, email, idempotenc
 	}
 	return cleanupResult, tx.Commit()
 }
+
+// Earlier booking mail cannot be attributed by a changed mailbox. Defer a
+// positive postcondition until receipt attribution or bounded record retention.
+const unattributedBookingCount = `SELECT count(*) FROM notification_messages
+ WHERE caller_app_id='operations-api' AND template_id IN ('operations.booking-code','operations.booking-decision')
+ AND resource_type='resource_booking' AND subject_hash IS NULL AND target_hash<>repeat('0',64)`
 
 // Explicit visitor bookings belong to the visitor even if an Account shares the address.
 const legacyEmailMatch = `NOT (message.caller_app_id='operations-api' AND message.resource_type='visitor_resource_booking')`

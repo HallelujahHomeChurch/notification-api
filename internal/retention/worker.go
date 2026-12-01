@@ -100,6 +100,23 @@ func (r postgresRepository) retain(
 		return Result{}, fmt.Errorf("delete notification metadata: %w", err)
 	}
 
+	// An unclassified prelaunch booking receipt can be recovered only until
+	// the original delivery deadline. Holding it for normal metadata retention
+	// would keep unrelated erasure requests unresolved for two years.
+	expiredBookings, err := execBatch(ctx, tx, `
+        WITH expired AS (
+          SELECT id FROM notification_messages
+          WHERE caller_app_id='operations-api' AND template_id IN ('operations.booking-code','operations.booking-decision')
+            AND resource_type='resource_booking' AND subject_hash IS NULL AND target_hash<>repeat('0',64)
+            AND expires_at<=clock_timestamp()
+          ORDER BY expires_at,id FOR UPDATE SKIP LOCKED LIMIT $1
+        )
+        DELETE FROM notification_messages m USING expired WHERE m.id=expired.id`, batchSize)
+	if err != nil {
+		return Result{}, fmt.Errorf("retire unattributed booking receipts: %w", err)
+	}
+	deleted += expiredBookings
+
 	tombstoned, err := execBatch(ctx, tx, `
 		WITH leased AS (
 			SELECT id

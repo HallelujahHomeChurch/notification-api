@@ -172,7 +172,9 @@ func (s postgresStore) claimFenced(
 			RETURNING delivery.id, COALESCE(delivery.graph_mailbox_id::text,''), message.id, message.template_id, message.template_version,
 			          delivery.channel, delivery.provider, delivery.attempt_count, delivery.failure_count,
 			          message.encryption_key_id, message.target_ciphertext, message.payload_ciphertext,
-			          COALESCE(message.eligibility_campaign_id::text,''), COALESCE(message.eligibility_recipient_id::text,''), message.caller_app_id, message.idempotency_key`,
+			          COALESCE(message.eligibility_campaign_id::text,''), COALESCE(message.eligibility_recipient_id::text,''), message.caller_app_id, message.idempotency_key,
+                      (message.caller_app_id='operations-api' AND message.template_id IN ('operations.booking-code','operations.booking-decision')
+                      AND message.resource_type='resource_booking' AND message.subject_hash IS NULL)`,
 		deliveryID,
 		lease.Seconds(),
 	).Scan(
@@ -190,7 +192,7 @@ func (s postgresStore) claimFenced(
 		&claimed.PayloadCiphertext,
 		&claimed.EligibilityCampaignID,
 		&claimed.EligibilityRecipientID,
-		&callerID, &idempotencyKey,
+		&callerID, &idempotencyKey, &claimed.UnattributedBooking,
 	)
 	if err == nil {
 		claimed.EligibilityRef = legacyCampaignEligibility(callerID, idempotencyKey)
@@ -374,7 +376,7 @@ func (s postgresStore) markRetry(
 			    next_attempt_at=clock_timestamp()+($3::bigint*interval '1 microsecond'),
 			    last_error_code=$4,
 			    failure_count=failure_count+CASE
-			        WHEN channel='email' AND $4 IN ('rate_limited','email_paused','legacy_provider_disabled') THEN 0
+			        WHEN channel='email' AND $4 IN ('rate_limited','email_paused','legacy_provider_disabled','booking_attribution_required') THEN 0
 			        ELSE 1 END,
 			    lease_expires_at=NULL,
 			    updated_at=clock_timestamp()

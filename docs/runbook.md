@@ -370,6 +370,9 @@ generated 32-byte hex value and pin the same version in both services. The
 Notification release variable is `NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION`.
 Signed booking mail uses the authoritative Account UUID as `subjectAccountId` with resource type `resource_booking`. Anonymous bookings use `visitor_resource_booking` with no account subject. Account erasure blocks subsequent account deliveries across address changes. Unattributed historical intents accept identical retries under the original key.
 
+The prelaunch envelope used `resource_booking` without an account subject. The worker defers these two Operations booking templates before rendering or provider access. A matching replay from the attributed producer can release the original receipt until its original expiry. Account cleanup reports `pending` with `legacy_booking_attribution_unresolved` while an unmatched receipt could belong to a changed mailbox. The hourly retention worker retires expired unmatched receipts in bounded batches. Retry the same cleanup key after reconciliation or expiry. Explicit visitor receipts, attributed bookings and other callers retain their existing policies. Roll out the compatible worker before enabling producer traffic, then verify there are no older consumers for this queue. No production backfill is required for a deployment that has never admitted the prelaunch templates.
+
+
 An empty pin keeps booking admission disabled. The worker and migration job do
 not need this credential.
 
