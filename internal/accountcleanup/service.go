@@ -124,7 +124,7 @@ func (s *Service) eraseIdempotent(ctx context.Context, userID, email, idempotenc
 	if err := tx.QueryRowContext(ctx, postconditionQuery, subjectKeyIDs, subjectHashes, emailKeyIDs, emailHashes).Scan(&remaining); err != nil {
 		return AccountCleanupResult{}, err
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM notification_messages WHERE caller_app_id IN ('account-api','engagement-api') AND subject_hash IS NULL AND target_hash<>repeat('0',64)`).Scan(&unattributedLegacy); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM notification_messages WHERE (caller_app_id IN ('account-api','engagement-api') OR (caller_app_id='operations-api' AND resource_type='resource_booking')) AND subject_hash IS NULL AND target_hash<>repeat('0',64)`).Scan(&unattributedLegacy); err != nil {
 		return AccountCleanupResult{}, err
 	}
 	status := "completed"
@@ -148,6 +148,9 @@ func (s *Service) eraseIdempotent(ctx context.Context, userID, email, idempotenc
 	return cleanupResult, tx.Commit()
 }
 
+// Explicit visitor bookings belong to the visitor even if an Account shares the address.
+const legacyEmailMatch = `NOT (message.caller_app_id='operations-api' AND message.resource_type='visitor_resource_booking')`
+
 func lockDeliveries(ctx context.Context, tx *sql.Tx, subjectKeyIDs, subjectHashes, emailKeyIDs, emailHashes []string) error {
 	rows, err := tx.QueryContext(ctx, `
 		WITH subject_candidates AS (
@@ -159,7 +162,7 @@ func lockDeliveries(ctx context.Context, tx *sql.Tx, subjectKeyIDs, subjectHashe
 		FROM notification_deliveries AS delivery
 		JOIN notification_messages AS message ON message.id=delivery.message_id
 		WHERE EXISTS (SELECT 1 FROM subject_candidates candidate WHERE candidate.hash_key_id=message.subject_hash_key_id AND candidate.subject_hash=message.subject_hash)
-		   OR (message.subject_hash IS NULL AND EXISTS (SELECT 1 FROM email_candidates candidate WHERE candidate.hash_key_id=message.hash_key_id AND candidate.target_hash=message.target_hash))
+		   OR (message.subject_hash IS NULL AND `+legacyEmailMatch+` AND EXISTS (SELECT 1 FROM email_candidates candidate WHERE candidate.hash_key_id=message.hash_key_id AND candidate.target_hash=message.target_hash))
 		ORDER BY delivery.id`, subjectKeyIDs, subjectHashes, emailKeyIDs, emailHashes)
 	if err != nil {
 		return err
@@ -251,7 +254,7 @@ const eraseQuery = `
 	WHERE message.target_hash<>repeat('0',64)
 	  AND (
 	    EXISTS (SELECT 1 FROM subject_candidates candidate WHERE candidate.hash_key_id=message.subject_hash_key_id AND candidate.subject_hash=message.subject_hash)
-	    OR (message.subject_hash IS NULL AND EXISTS (SELECT 1 FROM email_candidates candidate WHERE candidate.hash_key_id=message.hash_key_id AND candidate.target_hash=message.target_hash))
+	    OR (message.subject_hash IS NULL AND ` + legacyEmailMatch + ` AND EXISTS (SELECT 1 FROM email_candidates candidate WHERE candidate.hash_key_id=message.hash_key_id AND candidate.target_hash=message.target_hash))
 	  )`
 
 const suppressOutboxQuery = `
@@ -262,7 +265,7 @@ const suppressOutboxQuery = `
 	), messages AS (
 		SELECT message.id FROM notification_messages message
 		WHERE EXISTS (SELECT 1 FROM subject_candidates candidate WHERE candidate.hash_key_id=message.subject_hash_key_id AND candidate.subject_hash=message.subject_hash)
-		   OR (message.subject_hash IS NULL AND EXISTS (SELECT 1 FROM email_candidates candidate WHERE candidate.hash_key_id=message.hash_key_id AND candidate.target_hash=message.target_hash))
+		   OR (message.subject_hash IS NULL AND ` + legacyEmailMatch + ` AND EXISTS (SELECT 1 FROM email_candidates candidate WHERE candidate.hash_key_id=message.hash_key_id AND candidate.target_hash=message.target_hash))
 	)
 	DELETE FROM notification_outbox outbox
 	USING notification_deliveries delivery, messages
@@ -276,7 +279,7 @@ const suppressDeliveriesQuery = `
 	), messages AS (
 		SELECT message.id FROM notification_messages message
 		WHERE EXISTS (SELECT 1 FROM subject_candidates candidate WHERE candidate.hash_key_id=message.subject_hash_key_id AND candidate.subject_hash=message.subject_hash)
-		   OR (message.subject_hash IS NULL AND EXISTS (SELECT 1 FROM email_candidates candidate WHERE candidate.hash_key_id=message.hash_key_id AND candidate.target_hash=message.target_hash))
+		   OR (message.subject_hash IS NULL AND ` + legacyEmailMatch + ` AND EXISTS (SELECT 1 FROM email_candidates candidate WHERE candidate.hash_key_id=message.hash_key_id AND candidate.target_hash=message.target_hash))
 	)
 	UPDATE notification_deliveries delivery
 	SET status='suppressed',lease_expires_at=NULL,last_error_code='account_erased',updated_at=clock_timestamp()
@@ -292,7 +295,7 @@ const postconditionQuery = `
 	SELECT count(*)
 	FROM notification_messages AS message
 	WHERE EXISTS (SELECT 1 FROM subject_candidates candidate WHERE candidate.hash_key_id=message.subject_hash_key_id AND candidate.subject_hash=message.subject_hash)
-	   OR (message.subject_hash IS NULL AND EXISTS (SELECT 1 FROM email_candidates candidate WHERE candidate.hash_key_id=message.hash_key_id AND candidate.target_hash=message.target_hash))`
+	   OR (message.subject_hash IS NULL AND ` + legacyEmailMatch + ` AND EXISTS (SELECT 1 FROM email_candidates candidate WHERE candidate.hash_key_id=message.hash_key_id AND candidate.target_hash=message.target_hash))`
 
 // Erase reachable historical aliases before tombstoning the Account-bound messages.
 const eraseSuppressionsQuery = `
@@ -303,7 +306,7 @@ const eraseSuppressionsQuery = `
  ), matched AS (
   SELECT message.* FROM notification_messages message WHERE message.channel='email' AND (
    EXISTS (SELECT 1 FROM subject_candidates c WHERE c.hash_key_id=message.subject_hash_key_id AND c.subject_hash=message.subject_hash)
-   OR (message.subject_hash IS NULL AND EXISTS (SELECT 1 FROM email_candidates c WHERE c.hash_key_id=message.hash_key_id AND c.target_hash=message.target_hash)))
+   OR (message.subject_hash IS NULL AND ` + legacyEmailMatch + ` AND EXISTS (SELECT 1 FROM email_candidates c WHERE c.hash_key_id=message.hash_key_id AND c.target_hash=message.target_hash)))
  ), aliases AS (
   SELECT candidate.key AS hash_key_id,candidate.value AS target_hash FROM matched m
   CROSS JOIN LATERAL jsonb_each_text(m.target_hashes || jsonb_build_object(m.hash_key_id,m.target_hash)) candidate

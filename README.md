@@ -82,6 +82,8 @@ minimum data required for delivery. `operations.booking-code` takes a six-digit 
 and its absolute deadline. `operations.booking-decision` takes the committed
 reservation or reschedule outcome. The receipt leads to the member and guest
 reservation lookup at [My reservations](https://booking.alive.org.tw/reservations).
+Signed booking mail uses the authoritative Account UUID as `subjectAccountId` with resource type `resource_booking`. Anonymous bookings use `visitor_resource_booking` with no account subject. Account erasure blocks subsequent account deliveries across address changes. Unattributed historical intents accept identical retries under the original key.
+
 Set `NOTIFICATION_BOOKING_TEST_PORTAL=true` on a test worker to use
 [the test portal](https://booking-test.alive.org.tw/reservations).
 

@@ -368,6 +368,8 @@ dedicated `notification-operations-send-token` secret. Its only readers are the
 Notification API and Operations runtime managed identities. Use an independently
 generated 32-byte hex value and pin the same version in both services. The
 Notification release variable is `NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION`.
+Signed booking mail uses the authoritative Account UUID as `subjectAccountId` with resource type `resource_booking`. Anonymous bookings use `visitor_resource_booking` with no account subject. Account erasure blocks subsequent account deliveries across address changes. Unattributed historical intents accept identical retries under the original key.
+
 An empty pin keeps booking admission disabled. The worker and migration job do
 not need this credential.
 
@@ -531,7 +533,7 @@ The API enforces recipient limits per caller/template/target of one message per
 15-minute fixed window (3 minutes for `account.oauth-onboarding-code`) and five per
 24 hours, plus `NOTIFICATION_TEMPLATE_DAILY_LIMIT` per caller/template/day
 (default `1000`). Tune the template-wide limit from observed legitimate volume;
-do not remove it to accommodate a burst.
+do not remove it to accommodate a burst. Booking codes use six requests per inbox per hour. Operations also spaces new challenges by one minute. Booking decisions use the template-wide ceiling and an idempotency key for each committed decision.
 
 ## Log redaction
 

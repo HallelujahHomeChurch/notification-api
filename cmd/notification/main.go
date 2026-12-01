@@ -222,11 +222,7 @@ func buildAPI(ctx context.Context, cfg config.Config) (apiComponents, error) {
 		HashKeys:              cfg.HashKeys,
 		NotificationsDisabled: cfg.NotificationsDisabled,
 		EmailPaused:           cfg.EmailPaused,
-		RateLimits: []store.RateLimit{
-			{Window: 15 * time.Minute, Maximum: 1},
-			{Window: 24 * time.Hour, Maximum: 5},
-			{Window: 24 * time.Hour, Maximum: cfg.TemplateDailyLimit, TemplateWide: true},
-		},
+		RateLimits:            service.DefaultRateLimits(cfg.TemplateDailyLimit),
 	})
 	cleanup := accountcleanup.New(db, cfg.HashKeys)
 	handler := httpapi.New(

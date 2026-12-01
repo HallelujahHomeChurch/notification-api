@@ -302,7 +302,7 @@ components:
             3-minute fixed window and five per 24 hours. Other templates retain
             their existing admission limits.
             Operations booking v1 templates require private HTTPS and the Operations send
-            credential. The channel is email, the resource type is resource_booking, and the
+            credential. The channel is email, the account resource type is resource_booking with a canonical subjectAccountId. Anonymous bookings use visitor_resource_booking without a subject. The
             resource ID is a nonzero UUID. An original absolute expiresAt is mandatory.
             operations.booking-code accepts only a six-digit code (10-minute maximum).
             operations.booking-decision accepts only approved, rejected, change_approved,

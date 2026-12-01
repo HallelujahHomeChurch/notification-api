@@ -309,6 +309,8 @@ func ResolveVersion(templateID string, version int, channel string) (Definition,
 	return cloneDefinition(definition), nil
 }
 
+func IsBooking(id string) bool { return id == bookingCode || id == bookingDecision }
+
 func Validate(definition Definition, caller string, request contracts.SendRequest) (map[string]string, error) {
 	canonical, err := ResolveVersion(definition.ID, definition.Version, definition.Channel)
 	if err != nil {
@@ -321,7 +323,7 @@ func Validate(definition Definition, caller string, request contracts.SendReques
 		return nil, fmt.Errorf("%w: %s", ErrForbiddenCaller, caller)
 	}
 	if canonical.ID == bookingCode || canonical.ID == bookingDecision {
-		if request.Resource.Type != "resource_booking" || !canonicalNonzeroUUID(request.Resource.ID) || request.ExpiresAt == nil || request.ExpiresAt.IsZero() {
+		if (request.Resource.Type != "resource_booking" && request.Resource.Type != "visitor_resource_booking") || (request.Resource.Type == "visitor_resource_booking" && request.SubjectAccountID != "") || !canonicalNonzeroUUID(request.Resource.ID) || request.ExpiresAt == nil || request.ExpiresAt.IsZero() {
 			return nil, fmt.Errorf("%w: booking reference and expiry required", ErrInvalidPayload)
 		}
 	}
