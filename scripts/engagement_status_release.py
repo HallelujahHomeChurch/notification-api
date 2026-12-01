@@ -29,6 +29,7 @@ WRITE_SCOPES = (
     ("NOTIFICATION_ACCOUNT_PRIVATE_TOKEN", "notification-account-private-token", "NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION"),
     ("NOTIFICATION_ENGAGEMENT_SEND_TOKEN", "notification-engagement-send-token", "NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION"),
 )
+BOOKING_WRITE_SCOPE = ("NOTIFICATION_OPERATIONS_SEND_TOKEN", "notification-operations-send-token", "NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION")
 DAPR_CONFIG = {"enabled": True, "appId": APP, "appPort": 8081, "appProtocol": "http",
                "logLevel": "warn", "enableApiLogging": False}
 PLAIN_ENV = {
@@ -139,7 +140,7 @@ def binding(app):
 def write_binding(app, status_enabled, *, deployed=False):
     env = container(app).get("env", [])
     secrets = app["properties"]["configuration"].get("secrets", [])
-    for env_name, secret_name, version_var in WRITE_SCOPES:
+    for env_name, secret_name, version_var in (*WRITE_SCOPES, BOOKING_WRITE_SCOPE):
         requested = os.environ.get(version_var, "")
         if requested and (not status_enabled or not VERSION.fullmatch(requested)):
             raise ValueError("private writes require the active HTTPS listener and a pinned secret version")
@@ -363,7 +364,7 @@ def build_transition(app, transition, requested_version, suffix):
         version = requested_version
     elif transition != "disable" or not active or requested_version:
         raise ValueError("disable requires enabled status and no supplied version")
-    elif any(entry["name"] in {scope[0] for scope in WRITE_SCOPES} for entry in container(app).get("env", [])):
+    elif any(entry["name"] in {scope[0] for scope in (*WRITE_SCOPES, BOOKING_WRITE_SCOPE)} for entry in container(app).get("env", [])):
         raise ValueError("retire private write bindings before disabling HTTPS ingress")
     result = runtime(app)
     cfg = result["properties"]["configuration"]

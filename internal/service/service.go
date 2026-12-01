@@ -90,6 +90,10 @@ func New(repository repository, config Config) *Service {
 	return &Service{repository: repository, config: config}
 }
 
+func DefaultRateLimits(daily int) []store.RateLimit {
+	return []store.RateLimit{{Window: 15 * time.Minute, Maximum: 1}, {Window: 24 * time.Hour, Maximum: 5}, {Window: 24 * time.Hour, Maximum: daily, TemplateWide: true}}
+}
+
 func (s *Service) Send(
 	ctx context.Context,
 	caller string,
@@ -127,7 +131,8 @@ func (s *Service) Send(
 	}
 	if request.SubjectAccountID != "" {
 		subjectID, err := uuid.Parse(request.SubjectAccountID)
-		if (caller != "account-api" && caller != "engagement-api") || err != nil || (strings.HasPrefix(request.TemplateID, "account.email-correction-") && request.SubjectAccountID != subjectID.String()) {
+		booking := caller == "operations-api" && templates.IsBooking(request.TemplateID) && request.Resource.Type == "resource_booking"
+		if (caller != "account-api" && caller != "engagement-api" && !booking) || err != nil || (booking && (subjectID == uuid.Nil || subjectID.String() != request.SubjectAccountID)) || (strings.HasPrefix(request.TemplateID, "account.email-correction-") && request.SubjectAccountID != subjectID.String()) {
 			return Result{}, ErrInvalidRequest
 		}
 		request.SubjectAccountID = subjectID.String()
@@ -184,6 +189,21 @@ func (s *Service) Send(
 		return Result{}, fmt.Errorf("encrypt notification payload: %w", err)
 	}
 
+	var legacyBookingHashes map[string]string
+	legacyBooking := false
+	if caller == "operations-api" && templates.IsBooking(request.TemplateID) {
+		legacyBooking = request.Resource.Type == "resource_booking" && request.SubjectAccountID == ""
+		if !legacyBooking {
+			old := request
+			old.SubjectAccountID = ""
+			old.Resource.Type = "resource_booking"
+			legacy, err := canonicalRequest(old, definition.Version)
+			if err != nil {
+				return Result{}, err
+			}
+			legacyBookingHashes = hashIdentities(s.config.HashKeys, legacy)
+		}
+	}
 	requestHashes := hashIdentities(s.config.HashKeys, canonical)
 	targetHashes := hashIdentities(s.config.HashKeys, []byte(target))
 	requestHash, requestHashOK := requestHashes[s.config.ActiveHashKeyID]
@@ -198,6 +218,20 @@ func (s *Service) Send(
 	}
 
 	rateLimits := s.config.RateLimits
+	if templates.IsBooking(definition.ID) && len(rateLimits) > 0 {
+		// Operations spaces challenges one minute apart, up to six per rolling hour.
+		// Its outbox may deliver those admitted challenges together after a retry.
+		limits := make([]store.RateLimit, 0, len(rateLimits))
+		for _, limit := range rateLimits {
+			if limit.TemplateWide {
+				limits = append(limits, limit)
+			}
+		}
+		if definition.ID == "operations.booking-code" {
+			limits = append(limits, store.RateLimit{Window: time.Hour, Maximum: 6})
+		}
+		rateLimits = limits
+	}
 	if definition.ID == "account.oauth-onboarding-code" {
 		rateLimits = append([]store.RateLimit(nil), rateLimits...)
 		for i, limit := range rateLimits {
@@ -226,35 +260,36 @@ func (s *Service) Send(
 	}
 	replayOnly := definition.Channel == "email" && s.config.EmailPaused
 	created, err := s.repository.Create(ctx, store.CreateParams{
-		MessageID:         messageID,
-		DeliveryID:        uuid.NewString(),
-		OutboxID:          uuid.NewString(),
-		Caller:            caller,
-		IdempotencyKey:    idempotencyKey,
-		RequestHash:       requestHash,
-		RequestHashes:     requestHashes,
-		EncryptionKeyID:   s.config.ActiveEncryptionKeyID,
-		HashKeyID:         s.config.ActiveHashKeyID,
-		TemplateID:        definition.ID,
-		TemplateVersion:   definition.Version,
-		Channel:           definition.Channel,
-		TargetType:        request.Target.Type,
-		TargetHash:        targetHash,
-		TargetHashes:      targetHashes,
-		SubjectHash:       subjectHash,
-		SubjectHashKeyID:  subjectHashKeyID,
-		SubjectAccountID:  request.SubjectAccountID,
-		TargetCiphertext:  targetCiphertext,
-		PayloadCiphertext: payloadCiphertext,
-		ResourceType:      request.Resource.Type,
-		ResourceID:        request.Resource.ID,
-		EligibilityRef:    request.EligibilityRef,
-		Provider:          provider,
-		GraphMailboxID:    graphMailboxID,
-		ReplayOnly:        replayOnly,
-		RateLimits:        rateLimits,
-		ExpiresAfter:      definition.TTL,
-		ExpiresAt:         request.ExpiresAt,
+		MessageID:           messageID,
+		DeliveryID:          uuid.NewString(),
+		OutboxID:            uuid.NewString(),
+		Caller:              caller,
+		IdempotencyKey:      idempotencyKey,
+		RequestHash:         requestHash,
+		RequestHashes:       requestHashes,
+		EncryptionKeyID:     s.config.ActiveEncryptionKeyID,
+		HashKeyID:           s.config.ActiveHashKeyID,
+		TemplateID:          definition.ID,
+		TemplateVersion:     definition.Version,
+		Channel:             definition.Channel,
+		TargetType:          request.Target.Type,
+		TargetHash:          targetHash,
+		TargetHashes:        targetHashes,
+		SubjectHash:         subjectHash,
+		SubjectHashKeyID:    subjectHashKeyID,
+		SubjectAccountID:    request.SubjectAccountID,
+		TargetCiphertext:    targetCiphertext,
+		PayloadCiphertext:   payloadCiphertext,
+		ResourceType:        request.Resource.Type,
+		ResourceID:          request.Resource.ID,
+		EligibilityRef:      request.EligibilityRef,
+		Provider:            provider,
+		GraphMailboxID:      graphMailboxID,
+		ReplayOnly:          replayOnly || legacyBooking,
+		LegacyBookingHashes: legacyBookingHashes,
+		RateLimits:          rateLimits,
+		ExpiresAfter:        definition.TTL,
+		ExpiresAt:           request.ExpiresAt,
 	})
 	if errors.Is(err, store.ErrAdmissionPaused) {
 		return Result{}, ErrNotificationsDisabled

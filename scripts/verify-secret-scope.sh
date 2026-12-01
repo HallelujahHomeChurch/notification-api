@@ -132,6 +132,7 @@ verify_private_write() {
 }
 
 verify_private_write notification-account-private-token "${NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION:-}"
+verify_private_write notification-operations-send-token "${NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION:-}"
 verify_private_write notification-engagement-send-token "${NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION:-}"
 verify_assignments "$api_principal" false "${api_assignments[@]}"
 worker_assignments=(

@@ -18,7 +18,7 @@ var requiredOperations = map[string]struct {
 }{
 	"GET /health":                         {visibility: "operations"},
 	"GET /ready":                          {visibility: "operations"},
-	"POST /priv/notifications/send":       {visibility: "private", callers: []string{"account-api", "engagement-api"}},
+	"POST /priv/notifications/send":       {visibility: "private", callers: []string{"account-api", "engagement-api", "operations-api"}},
 	"GET /priv/notifications/{messageId}": {visibility: "private", callers: []string{"account-api", "engagement-api"}},
 	"POST /priv/account-cleanup":          {visibility: "private", callers: []string{"account-api"}},
 }

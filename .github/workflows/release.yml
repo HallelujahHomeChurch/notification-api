@@ -77,6 +77,7 @@ jobs:
       RETIRE_DAPR_REVISIONS: ${{ inputs.retire_dapr_revisions }}
       NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION: ${{ vars.NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION }}
       NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION: ${{ vars.NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION }}
+      NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION: ${{ vars.NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -215,6 +216,7 @@ jobs:
       NOTIFICATION_WORKER_ELIGIBILITY_SECRET_VERSION: ${{ vars.NOTIFICATION_WORKER_ELIGIBILITY_SECRET_VERSION }}
       NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION: ${{ vars.NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION }}
       NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION: ${{ vars.NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION }}
+      NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION: ${{ vars.NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION }}
       RECOVERY_RUN: ${{ inputs.recovery_run }}
       RECOVERY_IMAGE_DIGEST: ${{ inputs.recovery_image_digest }}
     steps:
@@ -403,6 +405,7 @@ jobs:
               engagementStatusVersion="${ENGAGEMENT_STATUS_VERSION}" \
               accountPrivateVersion="${NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION}" \
               engagementSendVersion="${NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION}" \
+              operationsSendVersion="${NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION}" \
               provisionPermissions=false \
               vapidPublicKey="${VAPID_PUBLIC_KEY}" \
               vapidSubject="${VAPID_SUBJECT}" \
@@ -455,6 +458,7 @@ jobs:
       NOTIFICATION_WORKER_ELIGIBILITY_SECRET_VERSION: ${{ vars.NOTIFICATION_WORKER_ELIGIBILITY_SECRET_VERSION }}
       NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION: ${{ vars.NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION }}
       NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION: ${{ vars.NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION }}
+      NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION: ${{ vars.NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -626,6 +630,7 @@ jobs:
               engagementStatusVersion="${ENGAGEMENT_STATUS_VERSION}" \
               accountPrivateVersion="${NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION}" \
               engagementSendVersion="${NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION}" \
+              operationsSendVersion="${NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION}" \
               provisionPermissions=false \
               vapidPublicKey="${VAPID_PUBLIC_KEY}" \
               vapidSubject="${VAPID_SUBJECT}" \
@@ -770,6 +775,7 @@ jobs:
                 engagementStatusVersion="${ENGAGEMENT_STATUS_VERSION}" \
                 accountPrivateVersion="${NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION}" \
                 engagementSendVersion="${NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION}" \
+                operationsSendVersion="${NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION}" \
                 provisionPermissions=false \
                 vapidPublicKey="${VAPID_PUBLIC_KEY}" \
                 vapidSubject="${VAPID_SUBJECT}" \

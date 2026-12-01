@@ -49,7 +49,7 @@ case "$1 $2" in
       echo "https://alive-notification-test.vault.azure.net/secrets/notification-worker-eligibility-token/${MOCK_WORKER_SECRET_VERSION:-missing}"
       exit 0
     fi
-    for secret in notification-account-private-token notification-engagement-send-token; do
+    for secret in notification-account-private-token notification-engagement-send-token notification-operations-send-token; do
       if [[ "$*" == *"$secret"* && "$*" == *properties.secretUriWithVersion* ]]; then
         echo "https://alive-notification-test.vault.azure.net/secrets/$secret/${MOCK_WRITE_SECRET_VERSION:-missing}"
         exit 0
@@ -79,6 +79,7 @@ case "$1 $2" in
         if [[ "${MOCK_WRITE_ROLE:-false}" == true ]]; then
           secrets+=(notification-account-private-token notification-engagement-send-token)
         fi
+        if [[ "${MOCK_BOOKING_ROLE:-false}" == true ]]; then secrets+=(notification-operations-send-token); fi
         if [[ "${MOCK_STATUS_ROLE:-false}" == true ]]; then
           secrets+=(notification-engagement-status-token)
         fi
@@ -149,6 +150,13 @@ if PATH="$tmp_dir:$PATH" MOCK_WRITE_SECRET_VERSION="$version" MOCK_WRITE_ROLE=fa
   NOTIFICATION_ACCOUNT_PRIVATE_SECRET_VERSION="$version" NOTIFICATION_ENGAGEMENT_SEND_SECRET_VERSION="$version" \
   RESOURCE_GROUP=alive NOTIFICATION_VAULT_NAME=alive-notification-test "$repo_root/scripts/verify-secret-scope.sh" >/dev/null 2>&1; then
   echo "secret preflight accepted private writes without scoped reader roles" >&2
+  exit 1
+fi
+PATH="$tmp_dir:$PATH" MOCK_WRITE_SECRET_VERSION="$version" MOCK_BOOKING_ROLE=true \
+  NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION="$version" RESOURCE_GROUP=alive NOTIFICATION_VAULT_NAME=alive-notification-test "$repo_root/scripts/verify-secret-scope.sh" >/dev/null
+if PATH="$tmp_dir:$PATH" MOCK_WRITE_SECRET_VERSION="$version" MOCK_BOOKING_ROLE=false \
+  NOTIFICATION_OPERATIONS_SEND_SECRET_VERSION="$version" RESOURCE_GROUP=alive NOTIFICATION_VAULT_NAME=alive-notification-test "$repo_root/scripts/verify-secret-scope.sh" >/dev/null 2>&1; then
+  echo "secret preflight accepted booking admission without its scoped role" >&2
   exit 1
 fi
 PATH="$tmp_dir:$PATH" MOCK_RETIRED_SMTP_ROLES=true RESOURCE_GROUP=alive \

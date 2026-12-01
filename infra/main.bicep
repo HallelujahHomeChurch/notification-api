@@ -26,6 +26,7 @@ param engagementStatusEnabled bool = false
 param engagementStatusVersion string = ''
 param accountPrivateVersion string = ''
 param engagementSendVersion string = ''
+param operationsSendVersion string = ''
 param provisionPermissions bool = true
 param serviceBusNamespaceName string = 'alive-notifications-${uniqueString(subscription().id, resourceGroup().id)}'
 param queueName string = 'notifications-email'
@@ -187,6 +188,7 @@ var engagementStatusSecrets = empty(engagementStatusVersion) ? [] : [
 
 var privateWriteCredentials = [
   { name: 'notification-account-private-token', env: 'NOTIFICATION_ACCOUNT_PRIVATE_TOKEN', version: accountPrivateVersion }
+  { name: 'notification-operations-send-token', env: 'NOTIFICATION_OPERATIONS_SEND_TOKEN', version: operationsSendVersion }
   { name: 'notification-engagement-send-token', env: 'NOTIFICATION_ENGAGEMENT_SEND_TOKEN', version: engagementSendVersion }
 ]
 var privateWriteSecrets = [

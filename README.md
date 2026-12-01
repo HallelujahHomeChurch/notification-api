@@ -1,6 +1,6 @@
 # notification-api
 
-Internal notification delivery service for HHC account and engagement workflows.
+Internal notification delivery service for HHC account, engagement and resource booking workflows.
 
 ## Local Development
 
@@ -72,6 +72,20 @@ encoded as hex. Private HTTPS terminates at internal ingress for that port.
 The listener serves only authenticated `GET /priv/notifications/{messageId}`
 for `engagement-api`. Keep Dapr on port 8081 for enqueue, cleanup, and existing
 status callers. Ordinary releases leave the second listener disabled.
+
+## Booking email over private HTTPS
+
+Operations sends booking verification codes and manual review decisions to the existing
+private `POST /priv/notifications/send` listener. It authenticates with
+`X-HHC-Notification-Operations-Token`. Two transactional email templates accept the
+minimum data required for delivery. `operations.booking-code` takes a six-digit code
+and its absolute deadline. `operations.booking-decision` takes the committed
+reservation or reschedule outcome. The receipt leads to the member and guest
+reservation lookup at [My reservations](https://booking.alive.org.tw/reservations).
+Signed booking mail uses the authoritative Account UUID as `subjectAccountId` with resource type `resource_booking`. Anonymous bookings use `visitor_resource_booking` with no account subject. Account erasure blocks subsequent account deliveries across address changes. Unattributed historical intents accept identical retries under the original key.
+
+Set `NOTIFICATION_BOOKING_TEST_PORTAL=true` on a test worker to use
+[the test portal](https://booking-test.alive.org.tw/reservations).
 
 ## API
 

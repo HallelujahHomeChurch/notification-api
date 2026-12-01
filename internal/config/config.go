@@ -30,6 +30,7 @@ const (
 )
 
 type Config struct {
+	BookingTestPortal          bool
 	SESFeedbackQueueURL        string
 	SESFeedbackTopicARN        string
 	SESFeedbackDLQURL          string
@@ -49,6 +50,7 @@ type Config struct {
 	EngagementStatusToken      string
 	AccountPrivateToken        string
 	EngagementSendToken        string
+	OperationsSendToken        string
 	WorkerEligibilityToken     string
 	AllowDevCallerHeader       bool
 	ActiveEncryptionKeyID      string
@@ -81,6 +83,10 @@ type Config struct {
 }
 
 func Load() (Config, error) {
+	bookingTestPortal, err := boolEnv("NOTIFICATION_BOOKING_TEST_PORTAL", false)
+	if err != nil {
+		return Config{}, err
+	}
 	allowDevCallerHeader, err := boolEnv("NOTIFICATION_ALLOW_DEV_CALLER_HEADER", false)
 	if err != nil {
 		return Config{}, err
@@ -186,6 +192,7 @@ func Load() (Config, error) {
 	}
 	cfg := Config{
 		EmailProvider:              env("EMAIL_PROVIDER", "smtp"),
+		BookingTestPortal:          bookingTestPortal,
 		GraphWorkerEnabled:         graphWorkerEnabled,
 		Graph:                      graph,
 		GraphDailyBudget:           graphDailyBudget,
@@ -204,6 +211,7 @@ func Load() (Config, error) {
 		AllowDevCallerHeader:       allowDevCallerHeader,
 		EngagementStatusToken:      os.Getenv("NOTIFICATION_ENGAGEMENT_STATUS_TOKEN"),
 		AccountPrivateToken:        os.Getenv("NOTIFICATION_ACCOUNT_PRIVATE_TOKEN"),
+		OperationsSendToken:        os.Getenv("NOTIFICATION_OPERATIONS_SEND_TOKEN"),
 		EngagementSendToken:        os.Getenv("NOTIFICATION_ENGAGEMENT_SEND_TOKEN"),
 		WorkerEligibilityToken:     os.Getenv("NOTIFICATION_WORKER_ELIGIBILITY_TOKEN"),
 		ActiveEncryptionKeyID:      activeEncryptionKeyID,
@@ -284,11 +292,12 @@ func (c Config) Validate(mode string) error {
 		if len(c.HashKey) < 32 {
 			return fmt.Errorf("NOTIFICATION_HASH_KEY must contain at least 32 bytes")
 		}
-		seenCredentials := make(map[string]bool, 3)
+		seenCredentials := make(map[string]bool, 4)
 		for _, scope := range []struct{ name, token, caller string }{
 			{"NOTIFICATION_ENGAGEMENT_STATUS_TOKEN", c.EngagementStatusToken, "engagement-api"},
 			{"NOTIFICATION_ACCOUNT_PRIVATE_TOKEN", c.AccountPrivateToken, "account-api"},
 			{"NOTIFICATION_ENGAGEMENT_SEND_TOKEN", c.EngagementSendToken, "engagement-api"},
+			{"NOTIFICATION_OPERATIONS_SEND_TOKEN", c.OperationsSendToken, "operations-api"},
 		} {
 			if scope.token == "" {
 				continue
@@ -301,7 +310,7 @@ func (c Config) Validate(mode string) error {
 				return fmt.Errorf("private notification API credentials must be distinct")
 			}
 			seenCredentials[string(key)] = true
-			if !slices.Contains(c.AllowedCallers, scope.caller) {
+			if scope.caller != "operations-api" && !slices.Contains(c.AllowedCallers, scope.caller) {
 				return fmt.Errorf("%s requires %s in NOTIFICATION_ALLOWED_CALLERS", scope.name, scope.caller)
 			}
 		}

@@ -63,7 +63,7 @@ func New(service notificationService, db pinger, allowedCallers []string, allowD
 		h.cleanup = cleanupServices[0]
 	}
 	for _, caller := range allowedCallers {
-		if caller = strings.TrimSpace(caller); caller != "" {
+		if caller = strings.TrimSpace(caller); caller != "" && caller != "operations-api" {
 			h.allowedCallers[caller] = struct{}{}
 		}
 	}

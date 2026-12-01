@@ -222,11 +222,7 @@ func buildAPI(ctx context.Context, cfg config.Config) (apiComponents, error) {
 		HashKeys:              cfg.HashKeys,
 		NotificationsDisabled: cfg.NotificationsDisabled,
 		EmailPaused:           cfg.EmailPaused,
-		RateLimits: []store.RateLimit{
-			{Window: 15 * time.Minute, Maximum: 1},
-			{Window: 24 * time.Hour, Maximum: 5},
-			{Window: 24 * time.Hour, Maximum: cfg.TemplateDailyLimit, TemplateWide: true},
-		},
+		RateLimits:            service.DefaultRateLimits(cfg.TemplateDailyLimit),
 	})
 	cleanup := accountcleanup.New(db, cfg.HashKeys)
 	handler := httpapi.New(
@@ -239,9 +235,9 @@ func buildAPI(ctx context.Context, cfg config.Config) (apiComponents, error) {
 	dispatcher := outbox.NewWithEmailPaused(db, publisher, cfg.EmailPaused)
 	retentionWorker := retention.New(db)
 	var private process
-	if cfg.EngagementStatusToken != "" || cfg.AccountPrivateToken != "" || cfg.EngagementSendToken != "" {
+	if cfg.EngagementStatusToken != "" || cfg.AccountPrivateToken != "" || cfg.EngagementSendToken != "" || cfg.OperationsSendToken != "" {
 		privateHandler := httpapi.NewPrivateHandler(notificationService, cleanup, httpapi.PrivateCredentials{
-			Account: cfg.AccountPrivateToken, EngagementSend: cfg.EngagementSendToken, EngagementStatus: cfg.EngagementStatusToken,
+			OperationsSend: cfg.OperationsSendToken, Account: cfg.AccountPrivateToken, EngagementSend: cfg.EngagementSendToken, EngagementStatus: cfg.EngagementStatusToken,
 		})
 		private = httpProcess(strconv.Itoa(config.EngagementStatusPort), privateHandler, cfg.ShutdownTimeout)
 	}
@@ -341,7 +337,7 @@ func buildWorker(ctx context.Context, cfg config.Config) (workerComponents, erro
 	if emailProvider != nil {
 		deliveryProviders["email"] = emailProvider
 	}
-	deliveryWorker := worker.NewWithProviders(db, deliveryProviders, cfg.EncryptionKeys).WithEmailLimits(db, worker.EmailLimits{
+	deliveryWorker := worker.NewWithProviders(db, deliveryProviders, cfg.EncryptionKeys).WithBookingTestPortal(cfg.BookingTestPortal).WithEmailLimits(db, worker.EmailLimits{
 		PerMinute: cfg.SMTPEmailsPerMinute, PerHour: cfg.SMTPEmailsPerHour,
 		ReserveMinute: cfg.SMTPReservePerMinute, ReserveHour: cfg.SMTPReservePerHour,
 		GraphDailyBudget: cfg.GraphDailyBudget, GraphDailyReserve: cfg.GraphDailyReserve,

@@ -35,6 +35,7 @@ const (
 var ErrLeaseLost = errors.New("delivery lease lost")
 
 type claim struct {
+	UnattributedBooking    bool
 	DeliveryID             string
 	GraphMailboxID         string
 	Provider               string
@@ -74,6 +75,7 @@ type fencedClaimer interface {
 }
 
 type Worker struct {
+	emailRenderer   templates.EmailRenderer
 	emailPaused     bool
 	graphProvider   providers.Provider
 	email           *emailPolicy
@@ -86,6 +88,11 @@ type Worker struct {
 	eligibility     interface {
 		Check(context.Context, contracts.EligibilityRef) (bool, error)
 	}
+}
+
+func (w *Worker) WithBookingTestPortal(enabled bool) *Worker {
+	w.emailRenderer.BookingTestPortal = enabled
+	return w
 }
 
 func (w *Worker) WithGraphEmailProvider(provider providers.Provider) *Worker {
@@ -203,6 +210,16 @@ func (w *Worker) processClaim(ctx context.Context, message queue.BrokerMessage, 
 		}
 	}()
 
+	// Older prelaunch booking envelopes did not distinguish anonymous visitors
+	// from accounts. Only a matching, attributed Operations replay can release
+	// one for delivery; ordinary expiry still applies while it is held.
+	if claimed.UnattributedBooking {
+		if err := w.repository.markRetry(ctx, claimed, "booking_attribution_required", time.Minute, w.newID()); err != nil {
+			return err
+		}
+		leaseHeld = false
+		return message.Complete(ctx)
+	}
 	if claimed.Channel == "email" && w.email != nil {
 		if err := w.email.observe(ctx, claimed); err != nil {
 			return err
@@ -497,7 +514,7 @@ func (w *Worker) render(claimed claim) (providers.DeliveryPayload, error) {
 	}
 	switch claimed.Channel {
 	case "email":
-		email, err := templates.RenderEmail(definition, envelope.Locale, string(target), envelope.Fields)
+		email, err := w.emailRenderer.Render(definition, envelope.Locale, string(target), envelope.Fields)
 		if err != nil {
 			return providers.DeliveryPayload{}, err
 		}

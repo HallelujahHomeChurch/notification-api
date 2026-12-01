@@ -37,35 +37,36 @@ type RateLimit struct {
 }
 
 type CreateParams struct {
-	MessageID         string
-	DeliveryID        string
-	OutboxID          string
-	Caller            string
-	IdempotencyKey    string
-	RequestHash       string
-	RequestHashes     map[string]string
-	EncryptionKeyID   string
-	HashKeyID         string
-	TemplateID        string
-	TemplateVersion   int
-	Channel           string
-	TargetType        string
-	TargetHash        string
-	TargetHashes      map[string]string
-	SubjectHash       string
-	SubjectHashKeyID  string
-	SubjectAccountID  string
-	TargetCiphertext  []byte
-	PayloadCiphertext []byte
-	ResourceType      string
-	ResourceID        string
-	EligibilityRef    *contracts.EligibilityRef
-	Provider          string
-	GraphMailboxID    string
-	ReplayOnly        bool
-	RateLimits        []RateLimit
-	ExpiresAfter      time.Duration
-	ExpiresAt         *time.Time
+	LegacyBookingHashes map[string]string
+	MessageID           string
+	DeliveryID          string
+	OutboxID            string
+	Caller              string
+	IdempotencyKey      string
+	RequestHash         string
+	RequestHashes       map[string]string
+	EncryptionKeyID     string
+	HashKeyID           string
+	TemplateID          string
+	TemplateVersion     int
+	Channel             string
+	TargetType          string
+	TargetHash          string
+	TargetHashes        map[string]string
+	SubjectHash         string
+	SubjectHashKeyID    string
+	SubjectAccountID    string
+	TargetCiphertext    []byte
+	PayloadCiphertext   []byte
+	ResourceType        string
+	ResourceID          string
+	EligibilityRef      *contracts.EligibilityRef
+	Provider            string
+	GraphMailboxID      string
+	ReplayOnly          bool
+	RateLimits          []RateLimit
+	ExpiresAfter        time.Duration
+	ExpiresAt           *time.Time
 }
 
 type CreateResult struct {
@@ -267,6 +268,24 @@ func (s *Store) Create(ctx context.Context, params CreateParams) (CreateResult, 
 	existing, err := findByIdempotency(ctx, tx, params.Caller, params.IdempotencyKey)
 	switch {
 	case err == nil:
+		if old, ok := params.LegacyBookingHashes[existing.HashKeyID]; ok && old == existing.RequestHash && old != params.RequestHashes[existing.HashKeyID] {
+			// Upgrade only the same normalized legacy intent. After this change,
+			// replay as another account or as a visitor has a different fingerprint.
+			result, err := tx.ExecContext(ctx, `UPDATE notification_messages SET request_hash=$2,subject_hash=$3,subject_hash_key_id=$4,resource_type=$5 WHERE id=$1 AND subject_hash IS NULL AND caller_app_id='operations-api' AND resource_type='resource_booking' AND payload_purged_at IS NULL`, existing.ID, params.RequestHashes[existing.HashKeyID], nullString(params.SubjectHash), nullString(params.SubjectHashKeyID), params.ResourceType)
+			if err != nil {
+				return CreateResult{}, err
+			}
+			changed, err := result.RowsAffected()
+			if err != nil {
+				return CreateResult{}, err
+			}
+			if changed == 1 {
+				if err = tx.Commit(); err != nil {
+					return CreateResult{}, err
+				}
+				existing.RequestHash = params.RequestHashes[existing.HashKeyID]
+			}
+		}
 		return resolveExisting(existing, params.RequestHashes)
 	case !errors.Is(err, sql.ErrNoRows):
 		return CreateResult{}, fmt.Errorf("find notification intent: %w", err)
