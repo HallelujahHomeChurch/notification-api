@@ -78,10 +78,22 @@ func TestBookingPrivateAdmissionAndDelivery(t *testing.T) {
 	wk := New(db, p, bytes.Repeat([]byte{1}, 32))
 	var queued string
 	dispatch := outbox.New(db, pipelinePublisher(func(_ context.Context, _, id string) error { queued = id; return nil }))
-	for _, tc := range []struct{ template, field, value, expected string }{{"operations.booking-code", "code", "018579", "018579"}, {"operations.booking-decision", "decision", "change_rejected", "https://booking.alive.org.tw/reservations"}} {
+	for _, tc := range []struct {
+		template string
+		payload  map[string]string
+		expected string
+	}{
+		{"operations.booking-code", map[string]string{"code": "018579"}, "018579"},
+		{"operations.booking-decision", map[string]string{"decision": "change_rejected"}, "https://booking.alive.org.tw/reservations"},
+		{"operations.booking-manager", map[string]string{"event": "rescheduled", "resourceName": "Hall", "previousStartsAt": "2026-12-13T01:00:00Z", "previousEndsAt": "2026-12-13T02:00:00Z", "startsAt": "2026-12-14T03:00:00Z", "endsAt": "2026-12-14T04:00:00Z"}, "原時段：2026-12-13 09:00 – 2026-12-13 10:00 (UTC+8)\n新時段：2026-12-14 11:00 – 2026-12-14 12:00 (UTC+8)"},
+	} {
 		key := uuid.NewString()
 		req.TemplateID = tc.template
-		req.Payload = map[string]string{tc.field: tc.value}
+		req.Payload = tc.payload
+		if tc.template == "operations.booking-manager" {
+			req.SubjectAccountID = uuid.NewString()
+			req.Resource.Type = "resource_booking"
+		}
 		first := send(api, "POST", path, key, auth, req, 202)
 		replay := send(api, "POST", path, key, auth, req, 202)
 		if first.Data.MessageID == "" || replay.Data.MessageID != first.Data.MessageID || !replay.Data.Replayed {
