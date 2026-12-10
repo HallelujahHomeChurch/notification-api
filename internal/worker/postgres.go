@@ -173,7 +173,7 @@ func (s postgresStore) claimFenced(
 			          delivery.channel, delivery.provider, delivery.attempt_count, delivery.failure_count,
 			          message.encryption_key_id, message.target_ciphertext, message.payload_ciphertext,
 			          COALESCE(message.eligibility_campaign_id::text,''), COALESCE(message.eligibility_recipient_id::text,''), message.caller_app_id, message.idempotency_key,
-                      (message.caller_app_id='operations-api' AND message.template_id IN ('operations.booking-code','operations.booking-decision')
+                      (message.caller_app_id='operations-api' AND message.template_id IN ('operations.booking-code','operations.booking-decision','operations.booking-manager')
                       AND message.resource_type='resource_booking' AND message.subject_hash IS NULL)`,
 		deliveryID,
 		lease.Seconds(),

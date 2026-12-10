@@ -69,6 +69,8 @@ func (r EmailRenderer) Render(definition Definition, locale, to string, payload 
 	}
 
 	switch {
+	case canonical.ID == bookingManager:
+		return renderManager(locale, to, validated), nil
 	case canonical.ID == bookingCode || canonical.ID == bookingDecision:
 		return renderBooking(canonical.ID, locale, to, validated, r.BookingTestPortal), nil
 	case strings.HasPrefix(canonical.ID, "account.email-correction-"):

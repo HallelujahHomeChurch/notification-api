@@ -52,3 +52,19 @@ func TestBookingDecisionUsesFirstPartyPortal(t *testing.T) {
 		}
 	}
 }
+
+func TestManagerRescheduleTimes(t *testing.T) {
+	def, err := Resolve(bookingManager, "email")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := map[string]string{"event": "rescheduled", "resourceName": "禮堂", "previousStartsAt": "2026-12-12T00:00:00Z", "previousEndsAt": "2026-12-12T02:00:00Z", "startsAt": "2026-12-13T01:00:00Z", "endsAt": "2026-12-13T03:00:00Z"}
+	m, err := RenderEmail(def, "zh-Hant", "test@example.test", p)
+	if err != nil || !strings.Contains(m.Body, "原時段：2026-12-12 08:00 – 2026-12-12 10:00") || !strings.Contains(m.Body, "新時段：2026-12-13 09:00 – 2026-12-13 11:00") {
+		t.Fatal(m.Body, err)
+	}
+	delete(p, "previousEndsAt")
+	if _, err = RenderEmail(def, "zh-Hant", "test@example.test", p); !errors.Is(err, ErrInvalidPayload) {
+		t.Fatal("missing previous end accepted")
+	}
+}

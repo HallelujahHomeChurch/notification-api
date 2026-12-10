@@ -106,7 +106,7 @@ func (r postgresRepository) retain(
 	expiredBookings, err := execBatch(ctx, tx, `
         WITH expired AS (
           SELECT id FROM notification_messages
-          WHERE caller_app_id='operations-api' AND template_id IN ('operations.booking-code','operations.booking-decision')
+          WHERE caller_app_id='operations-api' AND template_id IN ('operations.booking-code','operations.booking-decision','operations.booking-manager')
             AND resource_type='resource_booking' AND subject_hash IS NULL AND target_hash<>repeat('0',64)
             AND expires_at<=clock_timestamp()
           ORDER BY expires_at,id FOR UPDATE SKIP LOCKED LIMIT $1

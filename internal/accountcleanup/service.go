@@ -168,7 +168,7 @@ func (s *Service) eraseIdempotent(ctx context.Context, userID, email, idempotenc
 // Earlier booking mail cannot be attributed by a changed mailbox. Defer a
 // positive postcondition until receipt attribution or bounded record retention.
 const unattributedBookingCount = `SELECT count(*) FROM notification_messages
- WHERE caller_app_id='operations-api' AND template_id IN ('operations.booking-code','operations.booking-decision')
+ WHERE caller_app_id='operations-api' AND template_id IN ('operations.booking-code','operations.booking-decision','operations.booking-manager')
  AND resource_type='resource_booking' AND subject_hash IS NULL AND target_hash<>repeat('0',64)`
 
 // Explicit visitor bookings belong to the visitor even if an Account shares the address.

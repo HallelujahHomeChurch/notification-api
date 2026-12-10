@@ -304,6 +304,7 @@ components:
             Operations booking v1 templates require private HTTPS and the Operations send
             credential. The channel is email, the account resource type is resource_booking with a canonical subjectAccountId. Anonymous bookings use visitor_resource_booking without a subject. The
             resource ID is a nonzero UUID. An original absolute expiresAt is mandatory.
+            operations.booking-manager requires the receiving staff subject, event, resourceName and RFC3339 startsAt/endsAt. Reschedules also require previousStartsAt/previousEndsAt.
             operations.booking-code accepts only a six-digit code (10-minute maximum).
             operations.booking-decision accepts only approved, rejected, change_approved,
             or change_rejected in its decision field (24-hour maximum). Both support zh-Hant
