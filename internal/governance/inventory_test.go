@@ -122,6 +122,13 @@ func TestDataGovernanceManifest(t *testing.T) {
 		"payload_ciphertext.fields.provider",
 		"payload_ciphertext.fields.code",
 		"payload_ciphertext.fields.decision",
+		"payload_ciphertext.fields.event",
+		"payload_ciphertext.fields.resourceName",
+		"payload_ciphertext.fields.startsAt",
+		"payload_ciphertext.fields.endsAt",
+		"payload_ciphertext.fields.previousStartsAt",
+		"payload_ciphertext.fields.previousEndsAt",
+
 		"payload_ciphertext.fields.subject",
 		"payload_ciphertext.fields.body",
 		"payload_ciphertext.fields.actionUrl",

@@ -22,6 +22,12 @@ datasets:
       - {"name":"payload_ciphertext.fields.resetUrl","purpose":"Carry the Account password-reset URL.","necessity":"optional","data_classes":["security","content"]}
       - {"name":"payload_ciphertext.fields.confirmUrl","purpose":"Carry the OAuth link-confirmation URL.","necessity":"optional","data_classes":["security","content"]}
       - {"name":"payload_ciphertext.fields.provider","purpose":"Identify the OAuth provider used by link confirmation or onboarding.","necessity":"optional","data_classes":["activity"]}
+      - {"name":"payload_ciphertext.fields.event","purpose":"Select the reservation lifecycle event for the manager.","necessity":"optional","data_classes":["activity"]}
+      - {"name":"payload_ciphertext.fields.resourceName","purpose":"Identify the reserved resource.","necessity":"optional","data_classes":["activity"]}
+      - {"name":"payload_ciphertext.fields.startsAt","purpose":"Show the effective reservation start.","necessity":"optional","data_classes":["activity"]}
+      - {"name":"payload_ciphertext.fields.endsAt","purpose":"Show the effective reservation end.","necessity":"optional","data_classes":["activity"]}
+      - {"name":"payload_ciphertext.fields.previousStartsAt","purpose":"Show the replaced start on confirmed rescheduling.","necessity":"optional","data_classes":["activity"]}
+      - {"name":"payload_ciphertext.fields.previousEndsAt","purpose":"Show the replaced end on confirmed rescheduling.","necessity":"optional","data_classes":["activity"]}
       - {"name":"payload_ciphertext.fields.decision","purpose":"Render the reservation or reschedule outcome.","necessity":"optional","data_classes":["activity"]}
       - {"name":"payload_ciphertext.fields.code","purpose":"Carry the one-time code for Account OAuth onboarding or Operations booking verification.","necessity":"optional","data_classes":["security"]}
       - {"name":"payload_ciphertext.fields.subject","purpose":"Carry caller-supplied newsletter subject content.","necessity":"optional","data_classes":["content"]}

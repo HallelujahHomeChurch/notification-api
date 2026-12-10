@@ -38,6 +38,7 @@ type Definition struct {
 }
 
 var definitions = map[string]map[int]Definition{
+	bookingManager:                    {1: managerTemplate()},
 	bookingCode:                       {1: bookingTemplate(bookingCode, "code", 10*time.Minute)},
 	bookingDecision:                   {1: bookingTemplate(bookingDecision, "decision", 24*time.Hour)},
 	"account.email-correction-verify": {1: {ID: "account.email-correction-verify", Version: 1, Channel: "email", DeliveryClass: DeliveryClassTransactional, AllowedCallers: set("account-api"), RequiredFields: set("verifyUrl"), AllowedFields: set("verifyUrl"), SupportedLocale: set("zh-Hant", "zh-Hans", "en", "ja", "ko"), TTL: 30 * time.Minute}},
@@ -267,7 +268,7 @@ var definitions = map[string]map[int]Definition{
 }
 
 var currentVersions = map[string]int{
-	bookingCode: 1, bookingDecision: 1,
+	bookingCode: 1, bookingDecision: 1, bookingManager: 1,
 	"account.email-correction-verify":          1,
 	"account.email-correction-security-notice": 1,
 	"account.email-correction-admin-review":    1,
@@ -309,7 +310,9 @@ func ResolveVersion(templateID string, version int, channel string) (Definition,
 	return cloneDefinition(definition), nil
 }
 
-func IsBooking(id string) bool { return id == bookingCode || id == bookingDecision }
+func IsBooking(id string) bool {
+	return id == bookingCode || id == bookingDecision || id == bookingManager
+}
 
 func Validate(definition Definition, caller string, request contracts.SendRequest) (map[string]string, error) {
 	canonical, err := ResolveVersion(definition.ID, definition.Version, definition.Channel)
@@ -322,7 +325,10 @@ func Validate(definition Definition, caller string, request contracts.SendReques
 	if !canonical.AllowedCallers[caller] {
 		return nil, fmt.Errorf("%w: %s", ErrForbiddenCaller, caller)
 	}
-	if canonical.ID == bookingCode || canonical.ID == bookingDecision {
+	if canonical.ID == bookingManager && (!canonicalNonzeroUUID(request.SubjectAccountID) || request.Resource.Type != "resource_booking") {
+		return nil, ErrInvalidPayload
+	}
+	if IsBooking(canonical.ID) {
 		if (request.Resource.Type != "resource_booking" && request.Resource.Type != "visitor_resource_booking") || (request.Resource.Type == "visitor_resource_booking" && request.SubjectAccountID != "") || !canonicalNonzeroUUID(request.Resource.ID) || request.ExpiresAt == nil || request.ExpiresAt.IsZero() {
 			return nil, fmt.Errorf("%w: booking reference and expiry required", ErrInvalidPayload)
 		}
@@ -353,6 +359,9 @@ func Validate(definition Definition, caller string, request contracts.SendReques
 }
 
 func validatePayload(definition Definition, payload map[string]string) (map[string]string, error) {
+	if definition.ID == bookingManager {
+		return validateManagerPayload(definition, payload)
+	}
 	validated := make(map[string]string, len(payload))
 	for key, value := range payload {
 		if !definition.AllowedFields[key] {
