@@ -304,11 +304,19 @@ components:
             Operations booking v1 templates require private HTTPS and the Operations send
             credential. The channel is email, the account resource type is resource_booking with a canonical subjectAccountId. Anonymous bookings use visitor_resource_booking without a subject. The
             resource ID is a nonzero UUID. An original absolute expiresAt is mandatory.
-            operations.booking-manager requires the receiving staff subject, event, resourceName and RFC3339 startsAt/endsAt. Reschedules also require previousStartsAt/previousEndsAt.
             operations.booking-code accepts only a six-digit code (10-minute maximum).
-            operations.booking-decision accepts only approved, rejected, change_approved,
-            or change_rejected in its decision field (24-hour maximum). Both support zh-Hant
-            and en. Each distinct challenge or committed review decision uses a stable
+            operations.booking-decision requires decision (requested, auto_approved, approved,
+            rejected, change_requested, change_approved, change_rejected, cancelled_by_staff,
+            expired, change_expired, return_due or vehicle_affected). Only change_requested
+            also requires startsAt/endsAt and previousStartsAt/previousEndsAt.
+            operations.booking-manager requires the receiving staff subject, resourceName,
+            startsAt/endsAt and event (requested, auto_approved, rescheduled, cancelled,
+            change_requested, vehicle_issue or return_unconfirmed). Only rescheduled and
+            change_requested also require previousStartsAt/previousEndsAt.
+            Times are RFC3339 with end after start. For change_requested the previous
+            period remains reserved and the requested period is pending. Extra fields
+            are rejected. Decision and manager emails expire within 24 hours. All booking
+            templates support zh-Hant and en. Each event per recipient uses a stable
             idempotency key across retries.
             Account-only email-correction v1 templates: account.email-correction-verify
             (verifyUrl, mandatory expiresAt, 30-minute delivery TTL),
@@ -354,7 +362,7 @@ components:
         subjectAccountId:
           type: string
           format: uuid
-          description: Optional Account subject attribution. Required for email-correction templates and always identifies the applicant, including admin-review messages sent to a different administrator. Only account-api and engagement-api may set it; notification-api stores only an HMAC and key ID.
+          description: Optional Account subject attribution. Required for email-correction templates and always identifies the applicant, including admin-review messages sent to a different administrator. Only account-api and engagement-api may set it outside booking templates. Operations must set it for signed booking emails and omit it for visitors. Notification stores only an HMAC and key ID.
     EmailTarget:
       type: object
       additionalProperties: false

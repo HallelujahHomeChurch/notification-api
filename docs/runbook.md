@@ -378,16 +378,20 @@ not need this credential.
 
 Admission requires an email address, an opaque challenge or reservation UUID,
 a stable `Idempotency-Key`, and the original `expiresAt`. For
-`operations.booking-code`, send only the six-digit `code` payload. For
-`operations.booking-decision`, send only a `decision` of `approved`, `rejected`,
-`change_approved` or `change_rejected`. The recipient address and template
+`operations.booking-code`, send only the six-digit `code` payload. Send the borrower's
+`decision` to `operations.booking-decision`. Send the designated manager's
+`event`, `resourceName`, `startsAt` and `endsAt` to `operations.booking-manager`.
+For both templates, `change_requested` needs the proposed `startsAt` and `endsAt`
+and the still-valid `previousStartsAt` and `previousEndsAt`. Manager `rescheduled`
+also needs both periods. See [the contract](openapi.yaml) for allowed events.
+Do not include photos, notes or borrower names. The recipient address and template
 fields use existing envelope encryption and terminal retention. Keep codes,
-recipients and linkable identifiers out of diagnostics. The template uses a
+recipients and linkable identifiers out of diagnostics. Borrower notices use a
 fixed first-party reservation lookup link. The verified guest re-enters their
 email there. An optional test worker setting, `NOTIFICATION_BOOKING_TEST_PORTAL=true`,
 selects the test domain.
 
-Before activation, exercise both templates through an isolated provider. Retry
+Before activation, exercise all three templates through an isolated provider. Retry
 the same committed event and verify its receipt/message ID remains stable. Provider
 acceptance may be ambiguous with SMTP; follow existing reconciliation procedures.
 For rollback, stop Operations dispatch first, preserve the original deadlines
@@ -400,7 +404,7 @@ Authentication messages expire before outbox publish and again before provider
 delivery:
 
 - booking code: 10 minutes, capped by the challenge deadline;
-- booking review decision: 24 hours, capped by the original outbox deadline;
+- booking decision and manager notices: 24 hours, capped by the original outbox deadline;
 - email verification: 24 hours;
 - password reset: 1 hour;
 - OAuth account-link confirmation: 15 minutes;
