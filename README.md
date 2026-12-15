@@ -75,12 +75,13 @@ status callers. Ordinary releases leave the second listener disabled.
 
 ## Booking email over private HTTPS
 
-Operations sends booking verification codes and manual review decisions to the existing
-private `POST /priv/notifications/send` listener. It authenticates with
-`X-HHC-Notification-Operations-Token`. Two transactional email templates accept the
-minimum data required for delivery. `operations.booking-code` takes a six-digit code
-and its absolute deadline. `operations.booking-decision` takes the committed
-reservation or reschedule outcome. The receipt leads to the member and guest
+Operations sends booking verification codes, borrower notices and manager alerts to
+the private `POST /priv/notifications/send` listener. It authenticates with
+`X-HHC-Notification-Operations-Token`. The three [transactional templates](docs/openapi.yaml)
+use `operations.booking-code` for a six-digit code, `operations.booking-decision` for
+the borrower's status or reminder, and `operations.booking-manager` for a designated
+manager's resource and time details. A pending reschedule shows both the original
+reservation and the requested time. The receipt leads to the member and guest
 reservation lookup at [My reservations](https://booking.alive.org.tw/reservations).
 Signed booking mail uses the authoritative Account UUID as `subjectAccountId` with resource type `resource_booking`. Anonymous bookings use `visitor_resource_booking` with no account subject. Account erasure blocks subsequent account deliveries across address changes. Unattributed historical intents accept identical retries under the original key.
 

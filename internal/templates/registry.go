@@ -40,7 +40,7 @@ type Definition struct {
 var definitions = map[string]map[int]Definition{
 	bookingManager:                    {1: managerTemplate()},
 	bookingCode:                       {1: bookingTemplate(bookingCode, "code", 10*time.Minute)},
-	bookingDecision:                   {1: bookingTemplate(bookingDecision, "decision", 24*time.Hour)},
+	bookingDecision:                   {1: decisionTemplate()},
 	"account.email-correction-verify": {1: {ID: "account.email-correction-verify", Version: 1, Channel: "email", DeliveryClass: DeliveryClassTransactional, AllowedCallers: set("account-api"), RequiredFields: set("verifyUrl"), AllowedFields: set("verifyUrl"), SupportedLocale: set("zh-Hant", "zh-Hans", "en", "ja", "ko"), TTL: 30 * time.Minute}},
 
 	"account.email-correction-security-notice": {1: {ID: "account.email-correction-security-notice", Version: 1, Channel: "email", DeliveryClass: DeliveryClassTransactional, AllowedCallers: set("account-api"), RequiredFields: set("actionUrl"), AllowedFields: set("actionUrl"), SupportedLocale: set("zh-Hant", "zh-Hans", "en", "ja", "ko"), TTL: 24 * time.Hour}},
@@ -359,8 +359,8 @@ func Validate(definition Definition, caller string, request contracts.SendReques
 }
 
 func validatePayload(definition Definition, payload map[string]string) (map[string]string, error) {
-	if definition.ID == bookingManager {
-		return validateManagerPayload(definition, payload)
+	if definition.ID == bookingManager || definition.ID == bookingDecision {
+		return validateBookingPayload(definition, payload)
 	}
 	validated := make(map[string]string, len(payload))
 	for key, value := range payload {
@@ -378,13 +378,6 @@ func validatePayload(definition Definition, payload map[string]string) (map[stri
 		if key == "provider" {
 			if value != "google" && value != "line" && value != "microsoft" {
 				return nil, fmt.Errorf("%w: unsupported provider", ErrInvalidPayload)
-			}
-			validated[key] = value
-			continue
-		}
-		if key == "decision" {
-			if _, ok := bookingDecisions[value]; !ok {
-				return nil, fmt.Errorf("%w: unknown booking decision", ErrInvalidPayload)
 			}
 			validated[key] = value
 			continue

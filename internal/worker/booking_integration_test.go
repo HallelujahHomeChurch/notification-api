@@ -78,6 +78,19 @@ func TestBookingPrivateAdmissionAndDelivery(t *testing.T) {
 	wk := New(db, p, bytes.Repeat([]byte{1}, 32))
 	var queued string
 	dispatch := outbox.New(db, pipelinePublisher(func(_ context.Context, _, id string) error { queued = id; return nil }))
+	eventPayload := func(event string, manager bool) map[string]string {
+		p := map[string]string{"decision": event}
+		if manager {
+			p = map[string]string{"event": event, "resourceName": "Hall"}
+		}
+		if manager || event == "change_requested" {
+			p["startsAt"], p["endsAt"] = "2026-12-14T03:00:00Z", "2026-12-14T04:00:00Z"
+		}
+		if event == "change_requested" || event == "rescheduled" {
+			p["previousStartsAt"], p["previousEndsAt"] = "2026-12-13T01:00:00Z", "2026-12-13T02:00:00Z"
+		}
+		return p
+	}
 	for _, tc := range []struct {
 		template string
 		payload  map[string]string
@@ -85,7 +98,18 @@ func TestBookingPrivateAdmissionAndDelivery(t *testing.T) {
 	}{
 		{"operations.booking-code", map[string]string{"code": "018579"}, "018579"},
 		{"operations.booking-decision", map[string]string{"decision": "change_rejected"}, "https://booking.alive.org.tw/reservations"},
-		{"operations.booking-manager", map[string]string{"event": "rescheduled", "resourceName": "Hall", "previousStartsAt": "2026-12-13T01:00:00Z", "previousEndsAt": "2026-12-13T02:00:00Z", "startsAt": "2026-12-14T03:00:00Z", "endsAt": "2026-12-14T04:00:00Z"}, "原時段：2026-12-13 09:00 – 2026-12-13 10:00 (UTC+8)\n新時段：2026-12-14 11:00 – 2026-12-14 12:00 (UTC+8)"},
+		{"operations.booking-decision", eventPayload("requested", false), "審核通過前"},
+		{"operations.booking-decision", eventPayload("auto_approved", false), "已自動核准"},
+		{"operations.booking-decision", eventPayload("expired", false), "預約未成立"},
+		{"operations.booking-decision", eventPayload("change_expired", false), "原預約維持原時段"},
+		{"operations.booking-decision", eventPayload("vehicle_affected", false), "用車預約可能受影響"},
+		{"operations.booking-decision", eventPayload("change_requested", false), "原預約仍有效"},
+		{"operations.booking-decision", eventPayload("cancelled_by_staff", false), "同工已取消"},
+		{"operations.booking-decision", eventPayload("return_due", false), "還車"},
+		{"operations.booking-manager", eventPayload("rescheduled", true), "原時段：2026-12-13 09:00 – 2026-12-13 10:00 (UTC+8)\n新時段：2026-12-14 11:00 – 2026-12-14 12:00 (UTC+8)"},
+		{"operations.booking-manager", eventPayload("change_requested", true), "申請時段：2026-12-14 11:00"},
+		{"operations.booking-manager", eventPayload("vehicle_issue", true), "車況異常"},
+		{"operations.booking-manager", eventPayload("return_unconfirmed", true), "尚未確認還車"},
 	} {
 		key := uuid.NewString()
 		req.TemplateID = tc.template
