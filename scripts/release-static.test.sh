@@ -146,7 +146,7 @@ assert_contains "${workflow}" 'az containerapp revision copy' "rollback must cop
 assert_contains "${workflow}" 'rollback_status=0' "API and worker rollback outcomes must be aggregated"
 assert_contains "${workflow}" 'timeout-minutes:[[:space:]]*[0-9]+' "deploy job must have a bounded timeout"
 
-assert_contains "${dockerfile}" '^FROM golang:1\.26\.10-alpine@sha256:9ce231b28998b32e116927c61aa5c406183061d4f3f2d61b292c88e7f6bdf7ca AS builder$' "Go base image must use the approved multi-arch digest"
+assert_contains "${dockerfile}" '^FROM golang:1\.26\.12-alpine@sha256:d34389256c71ba781b9caf896befc399bc5327885fe91de8d3edf449a6c04b2c AS builder$' "Go base image must use the approved multi-arch digest"
 assert_contains "${dockerfile}" '^FROM gcr\.io/distroless/static-debian12:nonroot@sha256:f5b485ea962d9bd1186b2f6b3a061191539b905b82ec395de78cbfae51f20e35$' "runtime base image must use the approved multi-arch digest"
 
 assert_contains "${bicep}" 'param provisionPermissions bool = true' "provisionPermissions must default to true"

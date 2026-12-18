@@ -1,6 +1,6 @@
 module github.com/HallelujahHomeChurch/notification-api
 
-go 1.26.10
+go 1.26.12
 
 require (
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.22.0
