@@ -41,17 +41,18 @@ func (e *RateLimitError) Unwrap() error {
 }
 
 type Config struct {
-	EmailProvider         string
-	GraphMailboxID        string
-	ActiveEncryptionKeyID string
-	EncryptionKeys        map[string][]byte
-	ActiveHashKeyID       string
-	HashKeys              map[string][]byte
-	DataEncryptionKey     []byte
-	HashKey               []byte
-	NotificationsDisabled bool
-	EmailPaused           bool
-	RateLimits            []store.RateLimit
+	EmailProvider           string
+	GraphMailboxID          string
+	ActiveEncryptionKeyID   string
+	EncryptionKeys          map[string][]byte
+	ActiveHashKeyID         string
+	HashKeys                map[string][]byte
+	DataEncryptionKey       []byte
+	HashKey                 []byte
+	NotificationsDisabled   bool
+	EmailPaused             bool
+	RegistrationMailEnabled bool
+	RateLimits              []store.RateLimit
 }
 
 type Result struct {
@@ -100,7 +101,7 @@ func (s *Service) Send(
 	idempotencyKey string,
 	request contracts.SendRequest,
 ) (Result, error) {
-	if s.config.NotificationsDisabled {
+	if s.config.NotificationsDisabled || templates.IsRegistration(request.TemplateID) && !s.config.RegistrationMailEnabled {
 		return Result{}, ErrNotificationsDisabled
 	}
 	if caller == "" || !validIdempotencyKey(idempotencyKey) {
@@ -131,8 +132,9 @@ func (s *Service) Send(
 	}
 	if request.SubjectAccountID != "" {
 		subjectID, err := uuid.Parse(request.SubjectAccountID)
-		booking := caller == "operations-api" && templates.IsBooking(request.TemplateID) && request.Resource.Type == "resource_booking"
-		if (caller != "account-api" && caller != "engagement-api" && !booking) || err != nil || (booking && (subjectID == uuid.Nil || subjectID.String() != request.SubjectAccountID)) || (strings.HasPrefix(request.TemplateID, "account.email-correction-") && request.SubjectAccountID != subjectID.String()) {
+		operationsSubject := caller == "operations-api" && (templates.IsBooking(request.TemplateID) && request.Resource.Type == "resource_booking" ||
+			request.TemplateID == templates.RegistrationNotice && request.Resource.Type == "event_registration")
+		if (caller != "account-api" && caller != "engagement-api" && !operationsSubject) || err != nil || (operationsSubject && (subjectID == uuid.Nil || subjectID.String() != request.SubjectAccountID)) || (strings.HasPrefix(request.TemplateID, "account.email-correction-") && request.SubjectAccountID != subjectID.String()) {
 			return Result{}, ErrInvalidRequest
 		}
 		request.SubjectAccountID = subjectID.String()
@@ -218,7 +220,7 @@ func (s *Service) Send(
 	}
 
 	rateLimits := s.config.RateLimits
-	if templates.IsBooking(definition.ID) && len(rateLimits) > 0 {
+	if (templates.IsBooking(definition.ID) || definition.ID == templates.RegistrationVerification) && len(rateLimits) > 0 {
 		// Operations spaces challenges one minute apart, up to six per rolling hour.
 		// Its outbox may deliver those admitted challenges together after a retry.
 		limits := make([]store.RateLimit, 0, len(rateLimits))
@@ -227,7 +229,7 @@ func (s *Service) Send(
 				limits = append(limits, limit)
 			}
 		}
-		if definition.ID == "operations.booking-code" {
+		if definition.ID == "operations.booking-code" || definition.ID == templates.RegistrationVerification {
 			limits = append(limits, store.RateLimit{Window: time.Hour, Maximum: 6})
 		}
 		rateLimits = limits
