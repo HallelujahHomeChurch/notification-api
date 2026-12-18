@@ -172,7 +172,7 @@ const unattributedBookingCount = `SELECT count(*) FROM notification_messages
  AND resource_type='resource_booking' AND subject_hash IS NULL AND target_hash<>repeat('0',64)`
 
 // Explicit visitor bookings belong to the visitor even if an Account shares the address.
-const legacyEmailMatch = `NOT (message.caller_app_id='operations-api' AND message.resource_type='visitor_resource_booking')`
+const legacyEmailMatch = `NOT (message.caller_app_id='operations-api' AND message.resource_type IN ('visitor_resource_booking','visitor_event_registration'))`
 
 func lockDeliveries(ctx context.Context, tx *sql.Tx, subjectKeyIDs, subjectHashes, emailKeyIDs, emailHashes []string) error {
 	rows, err := tx.QueryContext(ctx, `

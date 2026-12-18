@@ -248,7 +248,7 @@ components:
       type: apiKey
       in: header
       name: X-HHC-Notification-Operations-Token
-      description: Dedicated private HTTPS credential for booking email enqueue.
+      description: Dedicated private HTTPS credential for booking and registration email enqueue.
     engagementStatus:
       type: apiKey
       in: header
@@ -318,6 +318,15 @@ components:
             are rejected. Decision and manager emails expire within 24 hours. All booking
             templates support zh-Hant and en. Each event per recipient uses a stable
             idempotency key across retries.
+            Registration v1 requires the Operations private HTTPS send credential,
+            an enabled registration admission gate, channel email, a canonical
+            nonzero resource UUID and the original expiresAt on every retry.
+            operations.registration-verification uses visitor_event_registration,
+            no subject, and only proof (32 bytes, unpadded base64url, 43 characters).
+            Delivery expires within 10 minutes. operations.registration-notice uses
+            event_registration, a distinct canonical nonzero receiving subjectAccountId,
+            and only notice=update. Delivery expires within 24 hours. Neither accepts
+            arbitrary text, links, answers or attachments. Both support zh-Hant and en.
             Account-only email-correction v1 templates: account.email-correction-verify
             (verifyUrl, mandatory expiresAt, 30-minute delivery TTL),
             account.email-correction-security-notice (actionUrl),
@@ -362,7 +371,7 @@ components:
         subjectAccountId:
           type: string
           format: uuid
-          description: Optional Account subject attribution. Required for email-correction templates and always identifies the applicant, including admin-review messages sent to a different administrator. Only account-api and engagement-api may set it outside booking templates. Operations must set it for signed booking emails and omit it for visitors. Notification stores only an HMAC and key ID.
+          description: Optional Account subject attribution. Required for email-correction templates and always identifies the applicant, including admin-review messages sent to a different administrator. Only account-api and engagement-api may set it outside booking and registration templates. Operations must set it for signed booking emails and member registration notices and omit it for visitors. Notification stores only an HMAC and key ID.
     EmailTarget:
       type: object
       additionalProperties: false

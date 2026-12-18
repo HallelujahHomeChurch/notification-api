@@ -38,6 +38,8 @@ type Definition struct {
 }
 
 var definitions = map[string]map[int]Definition{
+	RegistrationVerification:          {1: registrationTemplate(RegistrationVerification, "proof", 10*time.Minute)},
+	RegistrationNotice:                {1: registrationTemplate(RegistrationNotice, "notice", 24*time.Hour)},
 	bookingManager:                    {1: managerTemplate()},
 	bookingCode:                       {1: bookingTemplate(bookingCode, "code", 10*time.Minute)},
 	bookingDecision:                   {1: decisionTemplate()},
@@ -268,6 +270,7 @@ var definitions = map[string]map[int]Definition{
 }
 
 var currentVersions = map[string]int{
+	RegistrationVerification: 1, RegistrationNotice: 1,
 	bookingCode: 1, bookingDecision: 1, bookingManager: 1,
 	"account.email-correction-verify":          1,
 	"account.email-correction-security-notice": 1,
@@ -325,6 +328,9 @@ func Validate(definition Definition, caller string, request contracts.SendReques
 	if !canonical.AllowedCallers[caller] {
 		return nil, fmt.Errorf("%w: %s", ErrForbiddenCaller, caller)
 	}
+	if IsRegistration(canonical.ID) && !validRegistrationReference(request) {
+		return nil, ErrInvalidPayload
+	}
 	if canonical.ID == bookingManager && (!canonicalNonzeroUUID(request.SubjectAccountID) || request.Resource.Type != "resource_booking") {
 		return nil, ErrInvalidPayload
 	}
@@ -359,6 +365,9 @@ func Validate(definition Definition, caller string, request contracts.SendReques
 }
 
 func validatePayload(definition Definition, payload map[string]string) (map[string]string, error) {
+	if IsRegistration(definition.ID) {
+		return validateRegistrationPayload(definition.ID, payload)
+	}
 	if definition.ID == bookingManager || definition.ID == bookingDecision {
 		return validateBookingPayload(definition, payload)
 	}

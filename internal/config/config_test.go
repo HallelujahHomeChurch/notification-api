@@ -737,3 +737,14 @@ func TestPrivateAPICredentialsAreOptionalAndDistinct(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistrationMailRequiresOptIn(t *testing.T) {
+	clearConfigEnv(t)
+	for _, v := range []string{"", "false", "true", "enabled"} {
+		t.Setenv("NOTIFICATION_REGISTRATION_MAIL_ENABLED", v)
+		c, err := Load()
+		if (err != nil) != (v == "enabled") || c.RegistrationMailEnabled != (v == "true") {
+			t.Fatal("registration admission flag")
+		}
+	}
+}

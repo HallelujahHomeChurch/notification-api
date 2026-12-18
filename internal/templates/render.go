@@ -69,6 +69,8 @@ func (r EmailRenderer) Render(definition Definition, locale, to string, payload 
 	}
 
 	switch {
+	case IsRegistration(canonical.ID):
+		return renderRegistration(canonical.ID, locale, to, validated), nil
 	case canonical.ID == bookingManager:
 		return renderManager(locale, to, validated), nil
 	case canonical.ID == bookingCode || canonical.ID == bookingDecision:

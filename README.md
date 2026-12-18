@@ -88,6 +88,21 @@ Signed booking mail uses the authoritative Account UUID as `subjectAccountId` wi
 Set `NOTIFICATION_BOOKING_TEST_PORTAL=true` on a test worker to use
 [the test portal](https://booking-test.alive.org.tw/reservations).
 
+## Registration verification and member notices
+
+Registration email admission defaults to off. Keep
+`NOTIFICATION_REGISTRATION_MAIL_ENABLED` off until a worker supporting both
+[registration templates](docs/openapi.yaml) is serving and a separate activation
+is approved. Only Operations can enqueue via the existing private HTTPS send
+credential. Enable Operations dispatch last. Stop it first for rollback and
+disable new admissions. Existing intents keep their expiry and remain eligible
+until terminal or expired. Drain before retiring a compatible worker.
+
+A guest receives an opaque one-time proof bound to a single draft. The member
+notice points to My registrations without naming an event or a participant.
+Never log the request body, mailbox, proof or receipt. A 202 receipt confirms
+admission only. Validate provider and inbox behavior separately.
+
 ## API
 
 Internal endpoint:

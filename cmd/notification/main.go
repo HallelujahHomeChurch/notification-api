@@ -214,15 +214,16 @@ func buildAPI(ctx context.Context, cfg config.Config) (apiComponents, error) {
 	}
 	repository := store.NewWithHashKeys(db, cfg.HashKeys).WithDeliveryEvidence(cfg.ExposeDeliveryEvidence)
 	notificationService := service.New(repository, service.Config{
-		EmailProvider:         cfg.EmailProvider,
-		GraphMailboxID:        cfg.Graph.SenderUserID,
-		ActiveEncryptionKeyID: cfg.ActiveEncryptionKeyID,
-		EncryptionKeys:        cfg.EncryptionKeys,
-		ActiveHashKeyID:       cfg.ActiveHashKeyID,
-		HashKeys:              cfg.HashKeys,
-		NotificationsDisabled: cfg.NotificationsDisabled,
-		EmailPaused:           cfg.EmailPaused,
-		RateLimits:            service.DefaultRateLimits(cfg.TemplateDailyLimit),
+		EmailProvider:           cfg.EmailProvider,
+		GraphMailboxID:          cfg.Graph.SenderUserID,
+		ActiveEncryptionKeyID:   cfg.ActiveEncryptionKeyID,
+		EncryptionKeys:          cfg.EncryptionKeys,
+		ActiveHashKeyID:         cfg.ActiveHashKeyID,
+		HashKeys:                cfg.HashKeys,
+		NotificationsDisabled:   cfg.NotificationsDisabled,
+		EmailPaused:             cfg.EmailPaused,
+		RegistrationMailEnabled: cfg.RegistrationMailEnabled,
+		RateLimits:              service.DefaultRateLimits(cfg.TemplateDailyLimit),
 	})
 	cleanup := accountcleanup.New(db, cfg.HashKeys)
 	handler := httpapi.New(
