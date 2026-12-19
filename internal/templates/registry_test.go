@@ -17,6 +17,7 @@ func TestDeliveryClassForPersistedTemplateVersions(t *testing.T) {
 		"account.email-correction-verify":          DeliveryClassTransactional,
 		"account.email-correction-security-notice": DeliveryClassTransactional,
 		"account.email-correction-admin-review":    DeliveryClassTransactional,
+		"account.family-invitation":                DeliveryClassTransactional,
 		"account.email-correction-completed":       DeliveryClassTransactional,
 		"account.verify-email":                     DeliveryClassTransactional,
 		"account.reset-password":                   DeliveryClassTransactional,
@@ -40,6 +41,7 @@ func TestDeliveryClassForPersistedTemplateVersions(t *testing.T) {
 
 func TestGovernanceKnownTemplatePayloadFieldsMatchRegistry(t *testing.T) {
 	governanceFields := map[string][]string{
+		"account.family-invitation/1/email":                {},
 		"operations.registration-verification/1/email":     {"proof"},
 		"operations.registration-notice/1/email":           {"notice"},
 		"operations.booking-manager/1/email":               {"event", "resourceName", "startsAt", "endsAt", "previousStartsAt", "previousEndsAt"},
