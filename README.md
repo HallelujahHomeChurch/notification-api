@@ -32,6 +32,13 @@ SERVICEBUS_QUEUE_NAME=notifications-email
 Development can instead set `SERVICEBUS_CONNECTION_STRING`. The API requires
 send permission and the worker requires receive permission.
 
+## Family invitations
+
+The Account-only `account.family-invitation` email uses an empty payload and
+a fixed link to the signed-in family list. The account resource and subject
+both identify the recipient. Delivery expires after 24 hours or at the
+invitation deadline, whichever comes first. Deploy the reader before Account.
+
 ## Runtime Modes
 
 ```text

@@ -37,7 +37,12 @@ type Definition struct {
 	TTL             time.Duration
 }
 
+const familyInvitation = "account.family-invitation"
+
 var definitions = map[string]map[int]Definition{
+	familyInvitation: {1: {ID: familyInvitation, Version: 1, Channel: "email", DeliveryClass: DeliveryClassTransactional,
+		AllowedCallers: set("account-api"), AllowedFields: set(), RequiredFields: set(),
+		SupportedLocale: set("zh-Hant", "zh-Hans", "en", "ja", "ko"), TTL: 24 * time.Hour}},
 	RegistrationVerification:          {1: registrationTemplate(RegistrationVerification, "proof", 10*time.Minute)},
 	RegistrationNotice:                {1: registrationTemplate(RegistrationNotice, "notice", 24*time.Hour)},
 	bookingManager:                    {1: managerTemplate()},
@@ -270,6 +275,7 @@ var definitions = map[string]map[int]Definition{
 }
 
 var currentVersions = map[string]int{
+	familyInvitation:         1,
 	RegistrationVerification: 1, RegistrationNotice: 1,
 	bookingCode: 1, bookingDecision: 1, bookingManager: 1,
 	"account.email-correction-verify":          1,
@@ -327,6 +333,10 @@ func Validate(definition Definition, caller string, request contracts.SendReques
 	}
 	if !canonical.AllowedCallers[caller] {
 		return nil, fmt.Errorf("%w: %s", ErrForbiddenCaller, caller)
+	}
+	if canonical.ID == familyInvitation && (!canonicalNonzeroUUID(request.SubjectAccountID) ||
+		request.Resource.Type != "account" || request.Resource.ID != request.SubjectAccountID || request.ExpiresAt == nil || request.ExpiresAt.IsZero()) {
+		return nil, ErrInvalidPayload
 	}
 	if IsRegistration(canonical.ID) && !validRegistrationReference(request) {
 		return nil, ErrInvalidPayload

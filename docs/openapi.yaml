@@ -327,6 +327,9 @@ components:
             event_registration, a distinct canonical nonzero receiving subjectAccountId,
             and only notice=update. Delivery expires within 24 hours. Neither accepts
             arbitrary text, links, answers or attachments. Both support zh-Hant and en.
+            account.family-invitation v1 requires account-api, an empty payload,
+            a verified recipient account resource matching subjectAccountId and
+            the invitation deadline in expiresAt. The profile URL is fixed.
             Account-only email-correction v1 templates: account.email-correction-verify
             (verifyUrl, mandatory expiresAt, 30-minute delivery TTL),
             account.email-correction-security-notice (actionUrl),
