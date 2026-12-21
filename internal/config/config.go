@@ -32,6 +32,7 @@ const (
 type Config struct {
 	BookingTestPortal          bool
 	RegistrationMailEnabled    bool
+	AnnualFeesEnabled          bool
 	SESFeedbackQueueURL        string
 	SESFeedbackTopicARN        string
 	SESFeedbackDLQURL          string
@@ -85,6 +86,10 @@ type Config struct {
 
 func Load() (Config, error) {
 	registrationMailEnabled, err := boolEnv("NOTIFICATION_REGISTRATION_MAIL_ENABLED", false)
+	if err != nil {
+		return Config{}, err
+	}
+	annualFeesEnabled, err := boolEnv("NOTIFICATION_ANNUAL_FEES_ENABLED", false)
 	if err != nil {
 		return Config{}, err
 	}
@@ -199,6 +204,7 @@ func Load() (Config, error) {
 		EmailProvider:              env("EMAIL_PROVIDER", "smtp"),
 		BookingTestPortal:          bookingTestPortal,
 		RegistrationMailEnabled:    registrationMailEnabled,
+		AnnualFeesEnabled:          annualFeesEnabled,
 		GraphWorkerEnabled:         graphWorkerEnabled,
 		Graph:                      graph,
 		GraphDailyBudget:           graphDailyBudget,

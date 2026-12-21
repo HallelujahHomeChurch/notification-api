@@ -45,6 +45,7 @@ var definitions = map[string]map[int]Definition{
 		SupportedLocale: set("zh-Hant", "zh-Hans", "en", "ja", "ko"), TTL: 24 * time.Hour}},
 	RegistrationVerification:          {1: registrationTemplate(RegistrationVerification, "proof", 10*time.Minute)},
 	RegistrationNotice:                {1: registrationTemplate(RegistrationNotice, "notice", 24*time.Hour)},
+	AnnualFees:                        {1: registrationTemplate(AnnualFees, "notice", 24*time.Hour)},
 	bookingManager:                    {1: managerTemplate()},
 	bookingCode:                       {1: bookingTemplate(bookingCode, "code", 10*time.Minute)},
 	bookingDecision:                   {1: decisionTemplate()},
@@ -277,6 +278,7 @@ var definitions = map[string]map[int]Definition{
 var currentVersions = map[string]int{
 	familyInvitation:         1,
 	RegistrationVerification: 1, RegistrationNotice: 1,
+	AnnualFees:  1,
 	bookingCode: 1, bookingDecision: 1, bookingManager: 1,
 	"account.email-correction-verify":          1,
 	"account.email-correction-security-notice": 1,

@@ -70,3 +70,75 @@ func TestRegistrationTemplateBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestAnnualFeesTemplateBoundaries(t *testing.T) {
+	d, err := Resolve(AnnualFees, "email")
+	if err != nil || d.Version != 1 || d.TTL != 24*time.Hour || d.DeliveryClass != DeliveryClassTransactional {
+		t.Fatal("invalid fee notice definition")
+	}
+	if _, err := Resolve(AnnualFees, "web_push"); !errors.Is(err, ErrUnsupportedChannel) {
+		t.Fatal("annual fees must be email only")
+	}
+	until := time.Now().Add(time.Hour)
+	req := contracts.SendRequest{
+		TemplateID: AnnualFees, Channel: "email", ExpiresAt: &until, SubjectAccountID: uuid.NewString(),
+		Resource: contracts.Resource{Type: "event_registration", ID: uuid.NewString()},
+		Payload:  map[string]string{"notice": "published"},
+	}
+	for _, caller := range []string{"account-api", "engagement-api", "operations-api-test"} {
+		if _, err := Validate(d, caller, req); !errors.Is(err, ErrForbiddenCaller) {
+			t.Fatal("unexpected caller")
+		}
+	}
+	for _, change := range []func(*contracts.SendRequest){
+		func(r *contracts.SendRequest) { r.SubjectAccountID = "" },
+		func(r *contracts.SendRequest) { r.SubjectAccountID = uuid.Nil.String() },
+		func(r *contracts.SendRequest) { r.SubjectAccountID = r.Resource.ID },
+		func(r *contracts.SendRequest) { r.Resource.Type = "visitor_event_registration" },
+		func(r *contracts.SendRequest) { r.Resource.ID = uuid.Nil.String() },
+		func(r *contracts.SendRequest) { r.ExpiresAt = nil },
+		func(r *contracts.SendRequest) { r.ExpiresAt = &time.Time{} },
+		func(r *contracts.SendRequest) { r.EligibilityRef = &contracts.EligibilityRef{} },
+	} {
+		bad := req
+		change(&bad)
+		if _, err := Validate(d, "operations-api", bad); !errors.Is(err, ErrInvalidPayload) {
+			t.Fatal("invalid annual fee reference accepted")
+		}
+	}
+	for _, fields := range []map[string]string{
+		nil, {"notice": "update"}, {"notice": "published\n"}, {"notice": "https://example.test"},
+		{"notice": "reminder", "amount": "10"}, {"notice": "published", "name": "extra"},
+	} {
+		bad := req
+		bad.Payload = fields
+		if _, err := Validate(d, "operations-api", bad); !errors.Is(err, ErrInvalidPayload) {
+			t.Fatal("unsafe field admitted")
+		}
+		if _, err := RenderEmail(d, "zh-Hant", "person@example.test", fields); !errors.Is(err, ErrInvalidPayload) {
+			t.Fatal("unsafe persisted field rendered")
+		}
+	}
+	for _, locale := range []string{"zh-Hant", "en"} {
+		previous := ""
+		for _, notice := range []string{"published", "reminder"} {
+			req.Payload = map[string]string{"notice": notice}
+			fields, err := Validate(d, "operations-api", req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := RenderEmail(d, locale, "person@example.test", fields)
+			if err != nil || m.HTMLBody != "" || m.Subject == "" || previous == m.Subject {
+				t.Fatal("expected distinct plain text notices")
+			}
+			previous = m.Subject
+			if strings.ContainsAny(m.Subject+m.Body, "@0123456789/") || strings.Contains(m.Subject+m.Body, "http") {
+				t.Fatal("unexpected destination or amount in notice")
+			}
+			if locale == "zh-Hant" && (!strings.Contains(m.Body, "我的報名") || !strings.Contains(m.Body, "我已查看")) ||
+				locale == "en" && !strings.Contains(m.Body, "My registrations") {
+				t.Fatal("missing member navigation")
+			}
+		}
+	}
+}

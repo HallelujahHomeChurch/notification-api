@@ -36,16 +36,26 @@ func TestRegistrationPrivateDelivery(t *testing.T) {
 	member.SubjectAccountID = uuid.NewString()
 	member.Payload = map[string]string{"notice": "update"}
 	member.Target.Address = "member@example.test"
+	published := member
+	published.TemplateID = "operations.annual-fees"
+	published.Resource.ID = uuid.NewString()
+	published.Payload = map[string]string{"notice": "published"}
+	reminder := published
+	reminder.Resource.ID = uuid.NewString()
+	reminder.SubjectAccountID = uuid.NewString()
+	reminder.Target.Address = "reminder@example.test"
+	reminder.Payload = map[string]string{"notice": "reminder"}
 	if _, err := service.New(repo, cfg).Send(ctx, "operations-api", uuid.NewString(), visitor); !errors.Is(err, service.ErrNotificationsDisabled) {
 		t.Fatal("default admission")
 	}
 	cfg.RegistrationMailEnabled = true
+	cfg.AnnualFeesEnabled = true
 	svc := service.New(repo, cfg)
 	token := strings.Repeat("4", 64)
 	h := httpapi.NewPrivateHandler(svc, nil, httpapi.PrivateCredentials{OperationsSend: token})
 	p := new(bookingTestProvider)
 	wk := New(db, p, enc)
-	for i, r := range []contracts.SendRequest{visitor, member} {
+	for i, r := range []contracts.SendRequest{visitor, member, published, reminder} {
 		raw, _ := json.Marshal(r)
 		var msg string
 		for attempt := range 3 {
@@ -84,6 +94,9 @@ func TestRegistrationPrivateDelivery(t *testing.T) {
 		if len(p.mail) != i+1 || p.mail[i].Recipient != r.Target.Address || strings.Contains(p.mail[i].Body, proof) != (i == 0) {
 			t.Fatal("wrong delivery")
 		}
+		if r.TemplateID == "operations.annual-fees" && !strings.Contains(p.mail[i].Body, "我已查看") {
+			t.Fatal("missing annual fee confirmation instructions")
+		}
 	}
 	for i := 2; i <= 7; i++ {
 		visitor.Resource.ID = uuid.NewString()
@@ -98,6 +111,11 @@ func TestRegistrationPrivateDelivery(t *testing.T) {
 	}
 	if _, err := svc.Send(ctx, "operations-api", uuid.NewString(), member); !errors.Is(err, service.ErrInvalidRequest) {
 		t.Fatal("late admission")
+	}
+	published.Target.Address = "changed@example.test"
+	published.Resource.ID = uuid.NewString()
+	if _, err := svc.Send(ctx, "operations-api", uuid.NewString(), published); !errors.Is(err, service.ErrInvalidRequest) {
+		t.Fatal("annual fee notice admitted after account erasure")
 	}
 	var count int
 	if err := db.QueryRow("SELECT count(*) FROM notification_messages WHERE resource_type='visitor_event_registration' AND payload_purged_at IS NULL").Scan(&count); err != nil || count != 6 {

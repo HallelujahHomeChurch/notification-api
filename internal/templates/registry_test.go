@@ -13,6 +13,7 @@ import (
 func TestDeliveryClassForPersistedTemplateVersions(t *testing.T) {
 	wantByTemplate := map[string]DeliveryClass{
 		RegistrationVerification: DeliveryClassTransactional, RegistrationNotice: DeliveryClassTransactional,
+		AnnualFees:     DeliveryClassTransactional,
 		bookingManager: DeliveryClassTransactional, bookingCode: DeliveryClassTransactional, bookingDecision: DeliveryClassTransactional,
 		"account.email-correction-verify":          DeliveryClassTransactional,
 		"account.email-correction-security-notice": DeliveryClassTransactional,
@@ -44,6 +45,7 @@ func TestGovernanceKnownTemplatePayloadFieldsMatchRegistry(t *testing.T) {
 		"account.family-invitation/1/email":                {},
 		"operations.registration-verification/1/email":     {"proof"},
 		"operations.registration-notice/1/email":           {"notice"},
+		"operations.annual-fees/1/email":                   {"notice"},
 		"operations.booking-manager/1/email":               {"event", "resourceName", "startsAt", "endsAt", "previousStartsAt", "previousEndsAt"},
 		"operations.booking-code/1/email":                  {"code"},
 		"operations.booking-decision/1/email":              {"decision", "startsAt", "endsAt", "previousStartsAt", "previousEndsAt"},
