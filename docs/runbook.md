@@ -398,6 +398,26 @@ For rollback, stop Operations dispatch first, preserve the original deadlines
 and queued deliveries, then remove the Notification credential binding via the
 release workflow. Restore the last approved versions before resuming dispatch.
 
+## Annual fee notices
+
+1. Deploy the worker that reads `operations.annual-fees` v1 and drain older
+   replicas before the API admits this template. The normal release workflow
+   enforces this order. Confirm the existing Operations private send credential
+   binding without reading its value.
+2. Enable `NOTIFICATION_ANNUAL_FEES_ENABLED` only on `notification-api` through
+   the reviewed runtime manifest. Keep the separate registration pilot unchanged.
+   Enable Operations dispatch last, after the verified Account contact projection
+   and this API revision are available. Operations owns the recipient checks.
+3. Check admission and provider outcomes separately. A 202 response records
+   an intent. Only the application tracks member confirmation. On 429 respect
+   Retry-After. Retry an ambiguous admission with the original request and key.
+   If the verified address changed or the key conflicts, stop and reconcile.
+   Never generate a replacement key to replay an uncertain send.
+4. For rollback, stop Operations dispatch first and disable new annual fee
+   admissions via the manifest. Accepted notices can still arrive. Keep the
+   compatible worker until all accepted messages have settled or expired.
+   The original absolute deadline and the 24-hour delivery cap remain in force.
+
 ## Message expiry and retention
 
 Authentication messages expire before outbox publish and again before provider

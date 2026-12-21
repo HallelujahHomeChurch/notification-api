@@ -616,6 +616,7 @@ func clearConfigEnv(t *testing.T) {
 	for _, key := range []string{
 		"SES_FEEDBACK_DLQ_URL", "SES_FEEDBACK_QUEUE_URL", "SES_FEEDBACK_TOPIC_ARN", "EMAIL_PROVIDER", "SES_REGION", "SES_ROLE_ARN", "SES_ENTRA_TOKEN_SCOPE", "SES_CONFIGURATION_SET", "SES_FROM", "AZURE_CLIENT_ID",
 		"NOTIFICATION_GRAPH_WORKER_ENABLED", "NOTIFICATION_GRAPH_REPLY_TO",
+		"NOTIFICATION_REGISTRATION_MAIL_ENABLED", "NOTIFICATION_ANNUAL_FEES_ENABLED",
 		"ENVIRONMENT", "PORT", "DATABASE_URL", "NOTIFICATION_WORKER_ELIGIBILITY_TOKEN", "NOTIFICATION_ALLOWED_CALLERS", "NOTIFICATION_ENGAGEMENT_STATUS_TOKEN", "NOTIFICATION_ACCOUNT_PRIVATE_TOKEN", "NOTIFICATION_ENGAGEMENT_SEND_TOKEN",
 		"NOTIFICATION_ALLOW_DEV_CALLER_HEADER", "NOTIFICATION_DATA_ENCRYPTION_KEY", "NOTIFICATION_HASH_KEY",
 		"NOTIFICATION_ACTIVE_ENCRYPTION_KEY_ID", "NOTIFICATION_ENCRYPTION_KEYS_JSON",
@@ -743,8 +744,19 @@ func TestRegistrationMailRequiresOptIn(t *testing.T) {
 	for _, v := range []string{"", "false", "true", "enabled"} {
 		t.Setenv("NOTIFICATION_REGISTRATION_MAIL_ENABLED", v)
 		c, err := Load()
-		if (err != nil) != (v == "enabled") || c.RegistrationMailEnabled != (v == "true") {
+		if (err != nil) != (v == "enabled") || c.RegistrationMailEnabled != (v == "true") || c.AnnualFeesEnabled {
 			t.Fatal("registration admission flag")
+		}
+	}
+}
+
+func TestAnnualFeesRequireIndependentOptIn(t *testing.T) {
+	clearConfigEnv(t)
+	for _, v := range []string{"", "false", "true", "enabled"} {
+		t.Setenv("NOTIFICATION_ANNUAL_FEES_ENABLED", v)
+		c, err := Load()
+		if (err != nil) != (v == "enabled") || c.AnnualFeesEnabled != (v == "true") || c.RegistrationMailEnabled {
+			t.Fatal("annual fee admission flag")
 		}
 	}
 }

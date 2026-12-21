@@ -282,6 +282,25 @@ components:
       type: object
       additionalProperties: false
       required: [templateId, channel, target, payload, resource]
+      if:
+        properties:
+          templateId: { const: operations.annual-fees }
+      then:
+        required: [subjectAccountId, expiresAt]
+        properties:
+          subjectAccountId: { type: string, format: uuid }
+          expiresAt: { type: string, format: date-time }
+          channel: { const: email }
+          resource:
+            properties:
+              type: { const: event_registration }
+              id: { type: string, format: uuid }
+          payload:
+            type: object
+            additionalProperties: false
+            required: [notice]
+            properties:
+              notice: { type: string, enum: [published, reminder] }
       oneOf:
         - properties:
             channel: { const: email }
@@ -327,6 +346,14 @@ components:
             event_registration, a distinct canonical nonzero receiving subjectAccountId,
             and only notice=update. Delivery expires within 24 hours. Neither accepts
             arbitrary text, links, answers or attachments. Both support zh-Hant and en.
+            operations.annual-fees v1 uses the Operations private HTTPS send
+            credential and an independent annual fee admission gate. It requires
+            a canonical nonzero event_registration delivery UUID, a distinct
+            canonical nonzero receiving subjectAccountId and the original expiresAt.
+            Only notice=published or notice=reminder is accepted. Fixed email
+            copy in zh-Hant and en directs members to My registrations without
+            exposing event details, amounts, identifiers or links. Delivery
+            expires at the earlier of expiresAt and 24 hours after admission.
             account.family-invitation v1 requires account-api, an empty payload,
             a verified recipient account resource matching subjectAccountId and
             the invitation deadline in expiresAt. The profile URL is fixed.
@@ -367,14 +394,15 @@ components:
           description: >-
             Optional original absolute delivery deadline, normalized to UTC for idempotency.
             Stored expiry is the earlier of this value and database-now plus template TTL.
-            Mandatory and nonzero for account.email-correction-verify. Omission preserves
+            Mandatory and nonzero for account.email-correction-verify and Operations
+            booking, registration and annual fee emails. Omission preserves
             existing request hashes and TTL behavior. Accepted idempotent replays remain
             valid after expiry; a new expired intent is queued then settled as expired
             without provider delivery. Expiry never extends on dispatch or retry.
         subjectAccountId:
           type: string
           format: uuid
-          description: Optional Account subject attribution. Required for email-correction templates and always identifies the applicant, including admin-review messages sent to a different administrator. Only account-api and engagement-api may set it outside booking and registration templates. Operations must set it for signed booking emails and member registration notices and omit it for visitors. Notification stores only an HMAC and key ID.
+          description: Optional Account subject attribution. Required for email-correction templates and always identifies the applicant, including admin-review messages sent to a different administrator. Only account-api and engagement-api may set it outside booking and registration templates. Operations must set it for signed booking emails, member registration notices and annual fee emails and omit it for visitors. Notification stores only an HMAC and key ID.
     EmailTarget:
       type: object
       additionalProperties: false

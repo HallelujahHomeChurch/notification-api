@@ -223,6 +223,7 @@ func buildAPI(ctx context.Context, cfg config.Config) (apiComponents, error) {
 		NotificationsDisabled:   cfg.NotificationsDisabled,
 		EmailPaused:             cfg.EmailPaused,
 		RegistrationMailEnabled: cfg.RegistrationMailEnabled,
+		AnnualFeesEnabled:       cfg.AnnualFeesEnabled,
 		RateLimits:              service.DefaultRateLimits(cfg.TemplateDailyLimit),
 	})
 	cleanup := accountcleanup.New(db, cfg.HashKeys)

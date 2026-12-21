@@ -97,7 +97,7 @@ Set `NOTIFICATION_BOOKING_TEST_PORTAL=true` on a test worker to use
 
 ## Registration verification and member notices
 
-Registration email admission defaults to off. Keep
+Email admission for the registration pilot defaults to off. Keep
 `NOTIFICATION_REGISTRATION_MAIL_ENABLED` off until a worker supporting both
 [registration templates](docs/openapi.yaml) is serving and a separate activation
 is approved. Only Operations can enqueue via the existing private HTTPS send
@@ -109,6 +109,27 @@ A guest receives an opaque one-time proof bound to a single draft. The member
 notice points to My registrations without naming an event or a participant.
 Never log the request body, mailbox, proof or receipt. A 202 receipt confirms
 admission only. Validate provider and inbox behavior separately.
+
+## Annual fee notices
+
+`operations.annual-fees` v1 accepts email only through the existing Operations
+private HTTPS send credential. The API gate `NOTIFICATION_ANNUAL_FEES_ENABLED`
+defaults to false. The runtime manifest enables it on `notification-api` alone.
+The pilot gate `NOTIFICATION_REGISTRATION_MAIL_ENABLED` remains independent.
+
+Operations checks the current publication, recipient eligibility, confirmation
+state and verified address. Send the receiving Account UUID as `subjectAccountId`
+and a distinct delivery UUID as the `event_registration` resource ID. The only
+payload field is `notice`, either `published` or `reminder`. Fixed zh-Hant and en
+text directs the recipient to review their statement in My registrations.
+The email contains no participant names, amounts, event names, links or payment
+instructions. A 202 receipt records admission only. The member confirms in the
+signed-in application.
+
+Preserve the original address, payload, locale, IDs, idempotency key and
+`expiresAt` on retry. The deadline is capped at 24 hours. The standard
+per-recipient, per-template and provider quotas apply to both notice kinds.
+See [activation and recovery](docs/runbook.md#annual-fee-notices).
 
 ## API
 

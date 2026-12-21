@@ -52,6 +52,7 @@ type Config struct {
 	NotificationsDisabled   bool
 	EmailPaused             bool
 	RegistrationMailEnabled bool
+	AnnualFeesEnabled       bool
 	RateLimits              []store.RateLimit
 }
 
@@ -95,13 +96,21 @@ func DefaultRateLimits(daily int) []store.RateLimit {
 	return []store.RateLimit{{Window: 15 * time.Minute, Maximum: 1}, {Window: 24 * time.Hour, Maximum: 5}, {Window: 24 * time.Hour, Maximum: daily, TemplateWide: true}}
 }
 
+// Admission is independent of the worker's ability to read stored versions.
+func (c Config) registrationDisabled(id string) bool {
+	if id == templates.AnnualFees {
+		return !c.AnnualFeesEnabled
+	}
+	return templates.IsRegistration(id) && !c.RegistrationMailEnabled
+}
+
 func (s *Service) Send(
 	ctx context.Context,
 	caller string,
 	idempotencyKey string,
 	request contracts.SendRequest,
 ) (Result, error) {
-	if s.config.NotificationsDisabled || templates.IsRegistration(request.TemplateID) && !s.config.RegistrationMailEnabled {
+	if s.config.NotificationsDisabled || s.config.registrationDisabled(request.TemplateID) {
 		return Result{}, ErrNotificationsDisabled
 	}
 	if caller == "" || !validIdempotencyKey(idempotencyKey) {
@@ -133,7 +142,7 @@ func (s *Service) Send(
 	if request.SubjectAccountID != "" {
 		subjectID, err := uuid.Parse(request.SubjectAccountID)
 		operationsSubject := caller == "operations-api" && (templates.IsBooking(request.TemplateID) && request.Resource.Type == "resource_booking" ||
-			request.TemplateID == templates.RegistrationNotice && request.Resource.Type == "event_registration")
+			(request.TemplateID == templates.RegistrationNotice || request.TemplateID == templates.AnnualFees) && request.Resource.Type == "event_registration")
 		if (caller != "account-api" && caller != "engagement-api" && !operationsSubject) || err != nil || (operationsSubject && (subjectID == uuid.Nil || subjectID.String() != request.SubjectAccountID)) || (strings.HasPrefix(request.TemplateID, "account.email-correction-") && request.SubjectAccountID != subjectID.String()) {
 			return Result{}, ErrInvalidRequest
 		}
