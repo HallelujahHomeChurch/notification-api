@@ -288,18 +288,19 @@ preview and inventory verification.
 
 ## Release image handoff
 
-The release Verify job builds and scans one `linux/amd64` image. The plan job
-loads that image from the exact artifact ID emitted by Verify; it does not
-rebuild the source in ACR. The handoff checks the full commit, platform, archive
-checksums and image identities before loading. After push, the immutable digest
-is pulled and checked against the verified image ID before the deployment plan.
-The release scan gates artifact export and publication; the same verified bytes
-are not scanned again after promotion. GitHub's same-run artifact selection supplies provenance;
-checksums alone are corruption detection, not signatures.
+PR CI builds and scans one `linux/amd64` image, then retains its image and governance
+artifacts for seven-day release admission. The production Verify job admits a
+complete successful CI run for the merged tree, validating the PR association,
+synthetic parents and immutable artifact IDs. The plan job loads the scanned
+image, checks the archive/commit/platform identities, pushes it to ACR and
+verifies the immutable registry manifest config digest before planning.
+If matching evidence is unavailable, run CI on the exact main commit before
+retrying production release.
 
-PR CI exercises rejection cases and a real image export/load round trip. Release
-transport adds gzip/save, upload, download and load work; measure these costs
-against the removed ACR build before claiming a release-time improvement.
+The release retains immutable image identity evidence before reading live state.
+Recovery of a verified publication that failed at state capture checks the
+original release receipt, source and exact registry digest. Releases using the
+previous same-run image format retain their existing recovery path.
 Migration, worker rollout, health gates and rollback remain in the release flow.
 
 CI executes integration packages serially (`go test -p 1`): migration fixtures
@@ -347,11 +348,10 @@ not healthy. LOG_LEVEL filtering remains unchanged; retain info for heartbeats.
 
 ## Immutable image scan evidence
 
-Release Verify scans the built image once into Trivy JSON before artifact export. The same validated report gates fixable High/Critical vulnerabilities and
+PR CI scans the built image once into Trivy JSON before artifact export. The same validated report gates fixable High/Critical vulnerabilities and
 summarizes unfixed findings. High/Critical secrets also block without printing
 matched content. Malformed reports, wrong image/version and scanner failures block.
-The pinned scanner, vulnerability DB metadata, source dependency scan, CI image
-scan remain. Exact same-run artifact identity and post-push image identity bind
+The pinned scanner, vulnerability DB metadata, source dependency scan and image scan remain. Exact CI artifact identity and post-push image identity bind
 the scan gate to the published bytes. No checks across different commits or
 artifacts are removed.
 

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from engagement_status_release import BOOKING_WRITE_SCOPE, container, DAPR_CONFIG, HOST, INGRESS, PROBE, SECRET, VAULT_SECRETS_URI, WRITE_SCOPES, build_transition, binding, require_preview, require_private_transport, require_caller_pins, require_serving, resolve_release_source, retire_dapr, write_binding
+from engagement_status_release import BOOKING_WRITE_SCOPE, container, DAPR_CONFIG, HOST, INGRESS, PROBE, SECRET, VAULT_SECRETS_URI, WRITE_SCOPES, build_transition, binding, require_preview, require_private_transport, require_caller_pins, require_serving, recovery_config, resolve_release_source, retire_dapr, write_binding
 
 
 APP_ID = "/subscriptions/sub/resourceGroups/alive/providers/Microsoft.App/containerApps/notification-api"
@@ -334,6 +334,44 @@ class StatusReleaseTests(unittest.TestCase):
                   patch("engagement_status_release.command", side_effect=[evidence[0], json.dumps(jobs).encode()])):
                 with self.assertRaisesRegex(ValueError, "before deployment"):
                     resolve_release_source()
+
+    def test_recovery_proof_admission_and_validation(self):
+        repo = "HallelujahHomeChurch/notification-api"
+        source, current = "a" * 40, "b" * 40
+        digest, config = ("sha256:" + char * 64 for char in "cd")
+        run = dict(head_sha=source, run_attempt=1, head_branch="main", event="push", status="completed",
+                   conclusion="failure", path=".github/workflows/release.yml", head_repository={"full_name": repo})
+        jobs = {"jobs": [{"name": "Verify", "conclusion": "success"},
+                         {"name": "Build and plan", "conclusion": "failure", "steps": [
+                             {"name": "Verify published image identity", "conclusion": "success"},
+                             {"name": "Store verified release identity", "conclusion": "success"},
+                             {"name": "Read current release state", "conclusion": "failure"}]},
+                         {"name": "Migrate and deploy", "conclusion": "skipped"}]}
+        proof = {"name": f"notification-image-proof-{source}-1", "expired": False, "id": 41}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            env = dict(GITHUB_REPOSITORY=repo, GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="workflow_dispatch",
+                       GITHUB_SHA=current, GITHUB_RUN_ID="2", GITHUB_RUN_ATTEMPT="1", GITHUB_OUTPUT=str(output),
+                       RECOVERY_RUN="1", RECOVERY_IMAGE_DIGEST=digest)
+            evidence = [json.dumps(run).encode(), json.dumps(jobs).encode(), b"", b""]
+            for expired in (False, True):
+                proof["expired"] = expired
+                artifacts = {"total_count": 1, "artifacts": [proof]}
+                with (patch.dict(os.environ, env),
+                      patch("engagement_status_release.command", side_effect=evidence + [json.dumps(artifacts).encode()])):
+                    if expired:
+                        with self.assertRaisesRegex(ValueError, "identity is missing"):
+                            resolve_release_source()
+                    else:
+                        resolve_release_source()
+                        self.assertIn("proof_artifact_id=41", output.read_text())
+            path = Path(directory) / "proof.json"
+            path.write_text(json.dumps({"commit": source, "image": f"alive.azurecr.io/alive/notification-api@{digest}", "config": config}))
+            self.assertEqual(recovery_config(path, source, digest), config)
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                recovery_config(path, current, digest)
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                recovery_config(path, source, config)
 
     def test_preview_rejects_other_scope_and_unrelated_drift(self):
         app = fixture()

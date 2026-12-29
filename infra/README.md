@@ -72,8 +72,8 @@ az bicep build --file infra/alerts.bicep
 
 The release workflow performs:
 
-1. Unit, integration, vet, static release, and Bicep checks.
-2. ACR build using `main-<short-sha>` only as a discovery label.
+1. Admit successful CI for the exact merged tree and image/governance artifacts.
+2. Promote the scanned image to ACR using the full source SHA and config digest as a discovery label.
 3. Digest resolution and complete `alerts.bicep` plus `main.bicep` what-if.
 4. Upload of the what-if artifact.
 5. GitHub `production` environment approval.

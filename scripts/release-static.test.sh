@@ -58,19 +58,15 @@ assert_contains "${workflow}" "^  publish_openapi:\\n    needs: \\[deploy, plan\
 assert_contains "${workflow}" 'group:[[:space:]]*notification-production' "production concurrency group is missing"
 assert_contains "${workflow}" 'cancel-in-progress:[[:space:]]*false' "production releases must not cancel in progress"
 assert_contains "${workflow}" '(?s)paths:\n.*?- docs/data-governance\.yaml' "data-governance changes must trigger production release"
-assert_contains "${workflow}" 'POSTGRES_DB:[[:space:]]*notification_test' "Postgres test database is missing"
-assert_contains "${workflow}" 'go test -p 1 -tags=integration -json \./\.\.\. -count=1' "integration tests are missing"
-assert_contains "${workflow}" 'go vet \./\.\.\.' "go vet is missing"
-assert_contains "${workflow}" 'bash scripts/release-static\.test\.sh' "release static test is not run by CI"
+assert_contains "${ci_workflow}" 'POSTGRES_DB:[[:space:]]*notification_test' "Postgres test database is missing"
+assert_contains "${ci_workflow}" 'go test -p 1 -tags=integration -json \./\.\.\. -count=1' "integration tests are missing"
+assert_contains "${ci_workflow}" 'go vet \./\.\.\.' "go vet is missing"
+assert_contains "${ci_workflow}" 'bash scripts/release-static\.test\.sh' "release static test is not run by CI"
 scanner='ghcr.io/aquasecurity/trivy@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969'
-[[ "$(grep -Fc "${scanner}" "${ci_workflow}")" == "2" ]] || fail "CI must pin both Trivy scans"
-[[ "$(grep -Fc "${scanner}" "${workflow}")" == "1" ]] || fail "release dependency scan must remain pinned; image scan uses the pinned helper"
+[[ "$(grep -Fc "${scanner}" "${ci_workflow}")" == "1" ]] || fail "CI must pin dependency Trivy scan"
 grep -Fq 'fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1' "${ci_workflow}" || fail "CI dependency scan is missing"
-grep -Fq 'image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 notification-api:verify' "${ci_workflow}" || fail "CI image scan is missing"
-grep -Fq 'fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1' "${workflow}" || fail "release dependency scan is missing"
-grep -Fq 'sh scripts/scan-image.sh notification-api:verify' "${workflow}" || fail "release verification-image scan is missing"
-grep -Fq 'docker pull --platform linux/amd64 "${IMAGE_REF}"' "${workflow}" || fail "immutable release image pull is missing"
-[[ "$(grep -Fc 'sh scripts/scan-image.sh' "${workflow}")" == 1 ]] || fail "release must scan the verified image exactly once"
+grep -Fq 'sh scripts/scan-image.sh notification-api:verify' "${ci_workflow}" || fail "CI verification-image scan is missing"
+! grep -Eq 'go test |go vet |docker build|az acr build|scripts/scan-image.sh' "${workflow}" || fail "normal CD must admit verified CI evidence"
 grep -Fq "${scanner}" scripts/scan-image.sh || fail "immutable scanner pin missing"
 [[ "$(grep -Fc 'docker run' scripts/scan-image.sh)" == 1 ]] || fail "immutable image must scan exactly once"
 grep -Fq 'image --scanners vuln,secret --severity HIGH,CRITICAL --format json' scripts/scan-image.sh || fail "JSON vulnerability scan missing"
@@ -79,10 +75,10 @@ scan_line="$(grep -nF 'name: Verify published image identity' "${workflow}" | cu
 what_if_line="$(grep -nF 'name: Produce complete what-if plan' "${workflow}" | cut -d: -f1)"
 [[ "${scan_line}" -lt "${what_if_line}" ]] || fail "published image identity verification must finish before release planning"
 assert_contains "${workflow}" 'uses: actions/checkout@[0-9a-f]{40}[[:space:]]+# v7\.0\.1' "checkout must use a full SHA with the approved version comment"
-assert_contains "${workflow}" 'uses: actions/setup-go@[0-9a-f]{40}[[:space:]]+# v7\.0\.0' "setup-go must use a full SHA with the approved version comment"
+assert_contains "${ci_workflow}" 'uses: actions/setup-go@[0-9a-f]{40}[[:space:]]+# v7\.0\.0' "setup-go must use a full SHA with the approved version comment"
 assert_contains "${workflow}" 'uses: azure/login@[0-9a-f]{40}[[:space:]]+# v3\.0\.0' "azure-login must use a full SHA with the approved version comment"
 assert_not_contains "${workflow}" 'uses: (actions/checkout|actions/setup-go|azure/login)@v[0-9]' "release actions must not use mutable tags"
-assert_contains "${workflow}" 'IMAGE_TAG=main-\$\{SOURCE_COMMIT::7\}' "immutable short-SHA source tag is missing"
+grep -Fq 'tag="main-${SOURCE_COMMIT}-${CONFIG_ID#sha256:}"' "$workflow" || fail "commit and image config source tag is missing"
 assert_not_contains "${workflow}" 'IMAGE_REPOSITORY}:latest|alive/notification-api:latest' "latest image tag must not be published"
 assert_contains "${workflow}" 'az acr repository show' "ACR digest must be resolved with a supported Azure CLI command"
 assert_contains "${workflow}" 'image_ref="\$\{ACR_LOGIN_SERVER\}/\$\{IMAGE_REPOSITORY\}@\$\{image_digest\}"' "digest image reference is missing"
@@ -249,7 +245,7 @@ printf '%s\n' "${publish_job}" | grep -q -- '--overwrite false' || fail "immutab
 printf '%s\n' "${publish_job}" | grep -q -- '--name current.json' || fail "current pointer upload is missing"
 printf '%s\n' "${publish_job}" | grep -q -- '--overwrite true' || fail "current pointer must be replaceable"
 
-for verify_workflow in "${ci_workflow}" "${workflow}"; do
+for verify_workflow in "${ci_workflow}"; do
   grep -Fq 'go test -p 1 -tags=integration -json ./... -count=1 | tee .artifacts/data-governance/test-events.jsonl' "${verify_workflow}" ||
     fail "combined unit and integration evidence stream is missing"
   grep -Fq 'set -o pipefail' "${verify_workflow}" || fail "governance evidence pipeline must fail closed"
@@ -281,6 +277,8 @@ for verify_workflow in "${ci_workflow}" "${workflow}"; do
     fail "governance evidence must run the combined suite, export, then upload"
 done
 
+grep -Fq 'artifact-ids: ${{ steps.ci.outputs.governance_artifact_id }}' "$workflow" || fail "release governance import must use admitted artifact ID"
+grep -Fq 'name: data-governance-${{ github.sha }}' "$workflow" || fail "release must store exact governance bytes for publication and recovery"
 download_step="$(printf '%s\n' "${publish_job}" | awk '/^      - name: Download verified governance manifest$/ { capture=1; next } capture && /^      - / { exit } capture { print }')"
 printf '%s\n' "${download_step}" | grep -Fq 'actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c' ||
   fail "governance artifact download must use the approved immutable action"
@@ -458,40 +456,43 @@ for root in ('cmd', 'internal'):
         for line in path.read_text().splitlines():
             if line.startswith('//go:build') or line.startswith('// +build'):
                 assert path.name.endswith('_test.go') and line in ('//go:build integration', '// +build integration'), f'non-additive build constraint: {path}'
-for name in ('ci', 'release'):
-    text = Path(f'.github/workflows/{name}.yml').read_text()
-    assert text.count('go test -p 1 -tags=integration -json ./... -count=1 | tee ') == 1
-    assert 'go test -json ./...' not in text, 'untagged tests would be run twice'
+text = Path('.github/workflows/ci.yml').read_text()
+assert text.count('go test -p 1 -tags=integration -json ./... -count=1 | tee ') == 1
+assert 'go test -json ./...' not in text, 'untagged tests would be run twice'
+assert 'go test ' not in Path('.github/workflows/release.yml').read_text()
 PYTEST
 
-# Artifact selection is exact and restricted to this release's verified producer.
+# Full CI evidence precedes production admission, push and recovery proof.
 python3 - <<'PYTEST'
 from pathlib import Path
 release = Path('.github/workflows/release.yml').read_text()
+ci = Path('.github/workflows/ci.yml').read_text()
 verify, plan = release.split('  plan:', 1)
 plan = plan.split('  deploy:', 1)[0]
 assert 'az acr build' not in release
-assert release.count('docker build --platform linux/amd64 -t notification-api:verify .') == 1
-assert 'image_artifact_id: ${{ steps.image_artifact.outputs.artifact-id }}' in verify
+assert ci.count('docker build --platform linux/amd64 -t notification-api:verify .') == 1
+assert 'run: python3 scripts/resolve-release-ci.py' in verify
 assert 'artifact-ids: ${{ needs.verify.outputs.image_artifact_id }}' in plan
+assert 'run-id: ${{ needs.verify.outputs.run_id }}' in plan
 assert 'digest-mismatch: error' in plan
 assert "if: inputs.recovery_run == ''" in plan
 assert "if: inputs.recovery_run != ''" in plan
 assert 'run-id: ${{ steps.source.outputs.run }}' in plan
+assert 'artifact-ids: ${{ steps.source.outputs.proof_artifact_id }}' in plan
 assert '[[ -z "$RECOVERY_RUN" || "$image_digest" == "$RECOVERY_IMAGE_DIGEST" ]]' in plan
 assert 'needs: verify' in plan
-assert 'sh scripts/scan-image.sh notification-api:verify' in verify
-assert 'scan-image.sh' not in plan
-assert verify.index('name: Scan image') < verify.index('name: Export verified image') < verify.index('name: Store verified image')
-assert plan.index('name: Verify and load image') < plan.index('docker push ') < plan.index('name: Verify published image identity')
-assert "steps.load_image.outputs.api_image_id" in plan
+assert 'sh scripts/scan-image.sh notification-api:verify' in ci
+assert ci.index('name: Scan image') < ci.index('name: Export verified image') < ci.index('name: Store verified image')
+assert plan.index('name: Verify and load image') < plan.index('docker push ') < plan.index('name: Verify published image identity') < plan.index('name: Store verified release identity') < plan.index('name: Read current release state')
+assert "steps.load_image.outputs.api_config_id" in plan
+assert 'image_config_digest.py --verify-serving "$IMAGE_REF" "$VERIFIED_CONFIG_ID"' in plan
 assert '.artifacts' in Path('.dockerignore').read_text().splitlines()
-assert 'continue-on-error:' not in verify and 'if: ${{ always() }}' not in verify
-# Execute the release scan then export commands with a failed scanner. Export must not run.
+assert 'continue-on-error:' not in ci
+# A failed scanner cannot run the following artifact export.
 import os, subprocess, tempfile
-scan = verify.split('      - name: Scan image\n', 1)[1].split('      - name:', 1)[0]
+scan = ci.split('      - name: Scan image\n', 1)[1].split('      - name:', 1)[0]
 assert 'run: sh scripts/scan-image.sh notification-api:verify' in scan
-export = verify.split('      - name: Export verified image\n', 1)[1].split('      - name:', 1)[0]
+export = ci.split('      - name: Export verified image\n', 1)[1].split('      - name:', 1)[0]
 export_command = export.split('        run: ', 1)[1].strip()
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)

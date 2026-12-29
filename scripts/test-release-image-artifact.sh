@@ -111,21 +111,21 @@ with tempfile.TemporaryDirectory() as temp:
         output.write_text('')
         subprocess.run(['bash', str(helper), 'load', str(good), commit], env=env, check=True)
         actual = dict(line.split('=', 1) for line in output.read_text().splitlines())
-        assert actual == dict(zip((role + '_image_id' for role in roles), ids)), (actual, ids)
+        config_id = json.loads((good / 'IMAGE_PROVENANCE.json').read_text())['images'][0]['config_id']
+        assert actual == {'api_image_id': ids[0], 'api_config_id': config_id}, (actual, ids)
         for image_id in ids:
             assert subprocess.check_output([real_docker, 'image', 'inspect', '--format', '{{.Os}}/{{.Architecture}}', image_id], text=True).strip() == 'linux/amd64'
         print('PASS cold Docker round-trip and exact producer identities')
-        config_id = json.loads((good / 'IMAGE_PROVENANCE.json').read_text())['images'][0]['config_id']
         classic = dict(env, LOADED_ID=config_id)
         output.write_text('')
         subprocess.run(['bash', str(helper), 'load', str(good), commit], env=classic, check=True)
-        assert output.read_text() == 'api_image_id=' + config_id + '\n'
+        assert output.read_text() == 'api_image_id=' + config_id + '\napi_config_id=' + config_id + '\n'
         for override in [dict(LOADED_ID='sha256:' + '0' * 64), dict(LOADED_ID=config_id, LOADED_ARCH='arm64')]:
             output.write_text('')
             result = subprocess.run(['bash', str(helper), 'load', str(good), commit], env=dict(env, **override), capture_output=True)
             assert result.returncode != 0 and not output.read_text(), 'loaded identity/platform mismatch accepted'
         print('PASS OCI-to-classic identity and reject unrelated loaded identity/platform')
-        output.write_text(''.join(role + '_image_id=' + image_id + '\n' for role, image_id in zip(roles, ids)))
+        output.write_text('api_image_id=' + ids[0] + '\napi_config_id=' + config_id + '\n')
 
         if len(sys.argv) == 2:
             destination = pathlib.Path(sys.argv[1])

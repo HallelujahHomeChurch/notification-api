@@ -105,86 +105,50 @@ jobs:
   verify:
     name: Verify
     if: >-
-      ${{ inputs.status_transition == '' && inputs.retire_dapr_revisions == '' && inputs.recovery_run == '' && inputs.recovery_image_digest == '' &&
+      ${{ github.repository == 'HallelujahHomeChurch/notification-api' && github.ref == 'refs/heads/main' && inputs.status_transition == '' && inputs.retire_dapr_revisions == '' && inputs.recovery_run == '' && inputs.recovery_image_digest == '' &&
       !(github.event_name == 'push' && github.ref == 'refs/heads/main' &&
         github.event.before == '35291a168d9119de13ebaad0aded69f92b8683b2' &&
         startsWith(format('{0}{1}', github.event.head_commit.message, fromJSON('"\n"')),
           format('Repair Notification retirement checks without rebuilding [notification-86]{0}', fromJSON('"\n"')))) }}
-    outputs:
-      image_artifact_id: ${{ steps.image_artifact.outputs.artifact-id }}
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: notification_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d notification_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/notification_test?sslmode=disable
-      DB_PHASE_TEST_DSN: postgres://postgres:postgres@localhost:5432/notification_test?sslmode=disable
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      run_id: ${{ steps.ci.outputs.run_id }}
+      tested_commit: ${{ steps.ci.outputs.tested_commit }}
+      image_artifact_id: ${{ steps.ci.outputs.image_artifact_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod
-          cache: true
-      - name: Scan dependencies
-        run: |
-          trivy_cache="$RUNNER_TEMP/trivy-cache"
-          mkdir -p "$trivy_cache"
-          echo "TRIVY_CACHE=$trivy_cache" >> "$GITHUB_ENV"
-          docker run --rm \
-            -v "$PWD:/workspace:ro" \
-            -v "$trivy_cache:/root/.cache/trivy" \
-            ghcr.io/aquasecurity/trivy@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
-            fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
-            --skip-dirs /workspace/.git --skip-dirs /workspace/node_modules /workspace
-
-      - name: Verify
-        run: |
-          mkdir -p .artifacts/data-governance
-          set -o pipefail
-          go test -p 1 -tags=integration -json ./... -count=1 | tee .artifacts/data-governance/test-events.jsonl
-          GOVERNANCE_TEST_EVENTS="$PWD/.artifacts/data-governance/test-events.jsonl" \
-          GOVERNANCE_OUTPUT_DIR="$PWD/.artifacts/data-governance/export" \
-            go test ./internal/governance -run '^TestDataGovernanceExport$' -count=1
-          bash scripts/test-publish-data-governance.sh
-          go vet ./...
-          bash scripts/release-static.test.sh
-          bash scripts/test-release-image-artifact.sh
-      - name: Build image
-        run: docker build --platform linux/amd64 -t notification-api:verify .
-      - name: Scan image
-        run: sh scripts/scan-image.sh notification-api:verify
-      - name: Export verified image
-        run: bash scripts/release-image-artifact.sh pack "$RUNNER_TEMP/release-image" "$GITHUB_SHA" notification-api:verify
-      - name: Store verified image
-        id: image_artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Admit successful CI for merged source
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/resolve-release-ci.py
+      - name: Import verified governance manifest
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: notification-image-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release-image
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.ci.outputs.run_id }}
+          artifact-ids: ${{ steps.ci.outputs.governance_artifact_id }}
+          merge-multiple: true
+          path: .artifacts/data-governance/export
+          digest-mismatch: error
       - name: Store verified governance manifest
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: data-governance-${{ github.sha }}
-          if-no-files-found: error
-          include-hidden-files: true
-          overwrite: true
           path: |
             .artifacts/data-governance/export/data-governance.yaml
             .artifacts/data-governance/export/data-governance.json
+          if-no-files-found: error
+          include-hidden-files: true
+          overwrite: true
 
   plan:
     name: Build and plan
@@ -278,12 +242,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/engagement_status_release.py release-source
 
-      - name: Set image tag
-        shell: bash
-        env:
-          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
-        run: echo "IMAGE_TAG=main-${SOURCE_COMMIT::7}" >> "${GITHUB_ENV}"
-
       - name: Sign in to Azure with OIDC
         uses: azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43 # v3.0.0
         with:
@@ -297,21 +255,18 @@ jobs:
       - name: Verify dedicated secret scope
         run: bash scripts/verify-secret-scope.sh
 
-      - name: Require verified artifact ID
-        if: inputs.recovery_run == ''
-        env:
-          IMAGE_ARTIFACT_ID: ${{ needs.verify.outputs.image_artifact_id }}
-        run: '[[ "$IMAGE_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
       - name: Download verified image
         if: inputs.recovery_run == ''
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.verify.outputs.run_id }}
           artifact-ids: ${{ needs.verify.outputs.image_artifact_id }}
           path: ${{ runner.temp }}/release-image
           merge-multiple: true
           digest-mismatch: error
-      - name: Download original verified image for recovery
-        if: inputs.recovery_run != ''
+      - name: Download original verified image for legacy recovery
+        if: inputs.recovery_run != '' && steps.source.outputs.proof_artifact_id == ''
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: ${{ steps.source.outputs.image_artifact }}
@@ -319,44 +274,73 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/release-image
           digest-mismatch: error
+      - name: Download original verified image proof for recovery
+        if: inputs.recovery_run != '' && steps.source.outputs.proof_artifact_id != ''
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run }}
+          artifact-ids: ${{ steps.source.outputs.proof_artifact_id }}
+          merge-multiple: true
+          path: release-image-proof
+          digest-mismatch: error
       - name: Verify and load image
         id: load_image
+        if: steps.source.outputs.proof_artifact_id == ''
         env:
           SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
-        run: bash scripts/release-image-artifact.sh load "$RUNNER_TEMP/release-image" "$SOURCE_COMMIT"
+          TESTED_COMMIT: ${{ needs.verify.outputs.tested_commit }}
+        run: bash scripts/release-image-artifact.sh load "$RUNNER_TEMP/release-image" "${TESTED_COMMIT:-$SOURCE_COMMIT}"
       - name: Resolve verified image digest
         id: image
         shell: bash
+        env:
+          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
+          CONFIG_ID: ${{ steps.load_image.outputs.api_config_id }}
+          PROOF_ARTIFACT_ID: ${{ steps.source.outputs.proof_artifact_id }}
         run: |
           az acr login --name "${ACR_NAME}" --only-show-errors
           if [[ -z "$RECOVERY_RUN" ]]; then
-            docker tag notification-api:verify "${ACR_LOGIN_SERVER}/${IMAGE_REPOSITORY}:${IMAGE_TAG}"
-            docker push "${ACR_LOGIN_SERVER}/${IMAGE_REPOSITORY}:${IMAGE_TAG}"
+            [[ "$CONFIG_ID" =~ ^sha256:[0-9a-f]{64}$ ]]
+            tag="main-${SOURCE_COMMIT}-${CONFIG_ID#sha256:}"
+            target="${ACR_LOGIN_SERVER}/${IMAGE_REPOSITORY}:${tag}"
+            docker tag notification-api:verify "$target"
+            docker push "$target"
+            image_digest="$(az acr repository show --name "$ACR_NAME" --image "${IMAGE_REPOSITORY}:${tag}" --query digest -o tsv --only-show-errors)"
+          elif [[ -n "$PROOF_ARTIFACT_ID" ]]; then
+            image_digest="$RECOVERY_IMAGE_DIGEST"
+            CONFIG_ID="$(python3 scripts/engagement_status_release.py recovery-proof release-image-proof/IMAGE_PROVENANCE.json "$SOURCE_COMMIT" "$image_digest")"
+          else
+            tag="main-${SOURCE_COMMIT::7}"
+            image_digest="$(az acr repository show --name "$ACR_NAME" --image "${IMAGE_REPOSITORY}:${tag}" --query digest -o tsv --only-show-errors)"
           fi
-          image_digest="$(az acr repository show \
-            --name "${ACR_NAME}" \
-            --image "${IMAGE_REPOSITORY}:${IMAGE_TAG}" \
-            --query digest \
-            --output tsv \
-            --only-show-errors)"
-          if ! [[ "${image_digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "ACR returned an invalid image digest: ${image_digest}" >&2
-            exit 1
-          fi
+          [[ "$image_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           [[ -z "$RECOVERY_RUN" || "$image_digest" == "$RECOVERY_IMAGE_DIGEST" ]]
+          [[ "$CONFIG_ID" =~ ^sha256:[0-9a-f]{64}$ ]]
           image_ref="${ACR_LOGIN_SERVER}/${IMAGE_REPOSITORY}@${image_digest}"
-          echo "image_ref=${image_ref}" >> "${GITHUB_OUTPUT}"
-          echo "IMAGE_REF=${image_ref}" >> "${GITHUB_ENV}"
-          echo "IMAGE_DIGEST=${image_digest}" >> "${GITHUB_ENV}"
+          echo "image_ref=${image_ref}" >> "$GITHUB_OUTPUT"
+          echo "IMAGE_REF=${image_ref}" >> "$GITHUB_ENV"
+          echo "IMAGE_DIGEST=${image_digest}" >> "$GITHUB_ENV"
+          echo "VERIFIED_CONFIG_ID=${CONFIG_ID}" >> "$GITHUB_ENV"
 
       - name: Verify published image identity
-        shell: bash
+        run: python3 scripts/image_config_digest.py --verify-serving "$IMAGE_REF" "$VERIFIED_CONFIG_ID"
+      - name: Seal verified release identity
+        if: inputs.recovery_run == ''
+        env:
+          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
         run: |
-          az acr login --name "${ACR_NAME}" --only-show-errors
-          docker pull --platform linux/amd64 "${IMAGE_REF}"
-          [[ "$(docker image inspect --format '{{.Id}}' "${IMAGE_REF}")" == "${{ steps.load_image.outputs.api_image_id }}" ]]
-          [[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "${IMAGE_REF}")" == "linux/amd64" ]]
-
+          mkdir release-image-proof
+          jq -n --arg commit "$SOURCE_COMMIT" --arg image "$IMAGE_REF" --arg config "$VERIFIED_CONFIG_ID" \
+            '{commit: $commit, image: $image, config: $config}' > release-image-proof/IMAGE_PROVENANCE.json
+      - name: Store verified release identity
+        if: inputs.recovery_run == ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: notification-image-proof-${{ github.sha }}-${{ github.run_attempt }}
+          path: release-image-proof/IMAGE_PROVENANCE.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Read current release state
         shell: bash
         run: |
