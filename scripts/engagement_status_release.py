@@ -465,6 +465,7 @@ def resolve_release_source():
     attempt = os.environ["GITHUB_RUN_ATTEMPT"]
     recovery = os.environ.get("RECOVERY_RUN", "")
     digest = os.environ.get("RECOVERY_IMAGE_DIGEST", "")
+    proof_artifact_id = None
     if recovery or digest:
         if (os.environ["GITHUB_REPOSITORY"] != repo or os.environ["GITHUB_REF"] != "refs/heads/main"
                 or os.environ["GITHUB_EVENT_NAME"] != "workflow_dispatch" or recovery == run_id
@@ -492,12 +493,35 @@ def resolve_release_source():
         if set(changed) - {".github/workflows/release.yml", "scripts/engagement_status_release.py",
                            "scripts/test-engagement-status-release.py", "scripts/release-static.test.sh"}:
             raise ValueError("runtime or deployment source changed after the recovered image was built")
+        if "Store verified release identity" in steps:
+            if steps["Store verified release identity"] != "success":
+                raise ValueError("original release identity was not retained")
+            response = json.loads(command(["gh", "api", f"{api}/artifacts?per_page=100"]))
+            if response["total_count"] > len(response["artifacts"]):
+                raise ValueError("original release artifact history is incomplete")
+            proofs = [artifact for artifact in response["artifacts"]
+                      if artifact["name"] == f"notification-image-proof-{source}-{attempt}" and not artifact["expired"]]
+            if len(proofs) != 1 or type(proofs[0]["id"]) is not int or proofs[0]["id"] < 1:
+                raise ValueError("original release identity is missing or ambiguous")
+            proof_artifact_id = proofs[0]["id"]
         commit, run_id = source, recovery
     if (not re.fullmatch(r"[0-9a-f]{40}", commit) or not re.fullmatch(r"[1-9][0-9]*", run_id)
             or not re.fullmatch(r"[1-9][0-9]*", attempt)):
         raise ValueError("invalid release provenance")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         output.write(f"commit={commit}\nrun={run_id}\nimage_artifact=notification-image-{commit}-{attempt}\n")
+        if proof_artifact_id is not None:
+            output.write(f"proof_artifact_id={proof_artifact_id}\n")
+
+
+def recovery_config(path, commit, digest):
+    proof = json.loads(Path(path).read_text())
+    if (set(proof) != {"commit", "image", "config"} or proof["commit"] != commit
+            or proof["image"] != f"alive.azurecr.io/alive/notification-api@{digest}"
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", proof["config"])):
+        raise ValueError("original release identity does not match the recovery request")
+    return proof["config"]
+
 
 
 def transition():
@@ -599,6 +623,8 @@ def main():
         retire_dapr()
     elif sys.argv[1:] == ["release-source"]:
         resolve_release_source()
+    elif len(sys.argv) == 5 and sys.argv[1] == "recovery-proof":
+        print(recovery_config(*sys.argv[2:]))
     else:
         raise ValueError("usage: engagement_status_release.py capture|verify-writes|transition|retire-dapr|release-source")
 

@@ -137,6 +137,7 @@ try:
         with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
             for image in images:
                 output.write(image['role'] + '_image_id=' + image['image_id'] + '\n')
+                output.write(image['role'] + '_config_id=' + image['config_id'] + '\n')
 except (ValueError, KeyError, TypeError, OSError, tarfile.TarError, subprocess.SubprocessError) as error:
     sys.exit('Image artifact rejected: ' + str(error))
 PY
