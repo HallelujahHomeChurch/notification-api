@@ -6,10 +6,12 @@ Internal notification delivery service for HHC account, engagement and resource 
 
 Run PostgreSQL migrations, then start the API and worker as separate processes:
 
+Set `MIGRATION_DATABASE_URL` to the dedicated local `notification_migrate` login with CONNECTION LIMIT 1, migration ownership and no administrative role flags.
+
 ```bash
 cp .env.example .env
 set -a && source .env && set +a
-go run ./cmd/notification migrate
+DATABASE_URL="$MIGRATION_DATABASE_URL" go run ./cmd/notification migrate
 go run ./cmd/notification api
 go run ./cmd/notification worker
 ```
